@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { APICallError, generateObject, generateText, NoObjectGeneratedError, type LanguageModel } from "ai";
+import { generateText, type LanguageModel } from "ai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { AskSchema, PlanSchema, type PlanPayload } from "@/lib/schema";
 import { guardSql } from "@/lib/sql-guard";
@@ -8,8 +8,12 @@ import { SYSTEM_PROMPT, buildPrompt } from "@/lib/prompt";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// Principal + 2 reservas, 14s cada, cabem neste teto da função.
+export const maxDuration = 60;
 
-const TIMEOUT_MS = 32_000;
+const TIMEOUT_MS = 14_000;
+const DEFAULT_PRIMARY = "google/gemma-4-26b-a4b-it:free";
+const DEFAULT_FALLBACKS = ["google/gemma-4-31b-it:free", "openrouter/free"];
 const RATE_WINDOW_MS = 60_000;
 const RATE_LIMIT = 10;
 
@@ -74,48 +78,38 @@ async function parseJsonLoosely(text: string): Promise<PlanPayload | null> {
   }
 }
 
-/** Vale repetir sem `response_format` quando a saída estruturada não está disponível. */
-function shouldFallbackToText(error: unknown): boolean {
-  if (NoObjectGeneratedError.isInstance(error)) return true;
-  if (APICallError.isInstance(error)) {
-    const status = error.statusCode ?? 0;
-    return status === 400 || status === 404 || status === 422;
+function fallbackModels(primary: string): string[] {
+  const raw = process.env.OPENROUTER_FALLBACK_MODELS;
+  const source = raw === undefined ? DEFAULT_FALLBACKS : raw.split(",");
+  const seen = new Set<string>([primary]);
+  const picked: string[] = [];
+  for (const item of source) {
+    const id = item.trim();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    picked.push(id);
+    if (picked.length === 2) break;
   }
-  return false;
+  return picked;
 }
 
 async function askModel(model: LanguageModel, prompt: string): Promise<PlanPayload> {
-  try {
-    const { object } = await generateObject({
-      model,
-      system: SYSTEM_PROMPT,
-      prompt,
-      schema: PlanSchema,
-      temperature: 0.1,
-      maxRetries: 0,
-      abortSignal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    return object;
-  } catch (error) {
-    if (!shouldFallbackToText(error)) throw error;
+  // Modelos gratuitos costumam recusar `response_format` (json_schema).
+  // Pedimos o JSON no texto e validamos com o mesmo schema de antes.
+  const { text } = await generateText({
+    model,
+    system: `${SYSTEM_PROMPT}\n\nResponda SOMENTE com um objeto JSON válido, sem markdown, sem comentários.`,
+    prompt: `${prompt}\n\nFormato exato: {"inScope":boolean,"sql":string|null,"title":string,"chartType":"kpi"|"line"|"area"|"bar"|"table","xKey":string|null,"yKey":string|null,"interpretation":string|null}`,
+    temperature: 0,
+    maxRetries: 0,
+    abortSignal: AbortSignal.timeout(TIMEOUT_MS),
+  });
 
-    // Alguns modelos gratuitos não aceitam `response_format` estruturado (400)
-    // ou devolvem JSON em texto puro. Nesse caso pedimos o JSON no prompt.
-    const { text } = await generateText({
-      model,
-      system: `${SYSTEM_PROMPT}\n\nResponda SOMENTE com um objeto JSON válido, sem markdown, sem comentários.`,
-      prompt: `${prompt}\n\nFormato exato: {"inScope":boolean,"sql":string|null,"title":string,"chartType":"kpi"|"line"|"area"|"bar"|"table","xKey":string|null,"yKey":string|null,"interpretation":string|null}`,
-      temperature: 0,
-      maxRetries: 0,
-      abortSignal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-
-    const parsed = await parseJsonLoosely(text);
-    if (!parsed) {
-      throw new Error("O modelo não devolveu um plano válido.");
-    }
-    return parsed;
+  const parsed = await parseJsonLoosely(text);
+  if (!parsed) {
+    throw new Error("O modelo não devolveu um plano válido.");
   }
+  return parsed;
 }
 
 export async function POST(request: Request) {
@@ -156,17 +150,10 @@ export async function POST(request: Request) {
     apiKey,
     baseURL: resolveOpenRouterBaseURL(),
   });
-  const primary = process.env.OPENROUTER_MODEL?.trim() || "openrouter/free";
-  // Em produção só o modelo principal. Fora dela, no máximo um reserva, para
-  // uma lista longa no ambiente não disparar uma cascata de chamadas.
-  const fallbacks =
-    process.env.NODE_ENV === "production"
-      ? []
-      : (process.env.OPENROUTER_FALLBACK_MODELS ?? "")
-          .split(",")
-          .map((item) => item.trim())
-          .filter(Boolean)
-          .slice(0, 1);
+  const primary = process.env.OPENROUTER_MODEL?.trim() || DEFAULT_PRIMARY;
+  // No máximo dois reservas, também em produção. A lista do ambiente não
+  // dispara uma cascata: cada modelo é chamado uma vez (maxRetries: 0).
+  const fallbacks = fallbackModels(primary);
 
   const prompt = buildPrompt({
     question: parsed.data.question,
