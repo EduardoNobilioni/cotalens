@@ -2,14 +2,13 @@
  * Mock mínimo de um endpoint compatível com OpenRouter/OpenAI, usado só em
  * teste local para exercitar o caminho real do Vercel AI SDK sem gastar chave.
  *
- * No AI SDK v7 o `generateObject` pede `response_format: json_schema`; o fallback
- * (`generateText`) pede texto livre. O mock responde de acordo com o pedido e
- * simula os cenários em que o provedor não suporta saída estruturada.
+ * A rota pede texto livre (`generateText`) e extrai o JSON. Se algum cliente
+ * ainda mandar `response_format`, o cenário MOCK_NOJSON recusa com HTTP 400.
  *
  * Cenário escolhido pelo texto da pergunta:
  *   MOCK_OK        plano válido
- *   MOCK_SLOPPY    markdown em volta do JSON (força o fallback + parse tolerante)
- *   MOCK_NOJSON    provedor recusa response_format (HTTP 400) e o app precisa cair no fallback
+ *   MOCK_SLOPPY    markdown em volta do JSON (exercita o parse tolerante)
+ *   MOCK_NOJSON    se vier response_format, recusa com HTTP 400
  *   MOCK_BROKEN    SQL com coluna inexistente; no retry (que traz o erro) devolve o plano bom
  *   MOCK_OUTSCOPE  pergunta fora da CEAP
  *   MOCK_UNSAFE    SQL com DROP TABLE (testa a guarda no servidor)
@@ -134,7 +133,7 @@ const server = http.createServer((req, res) => {
 
     const plan = PLANS[scenario] ?? PLANS.ok;
     const json = JSON.stringify(plan);
-    const content = scenario === "sloppy" && structured ? "Claro! Segue o plano:\n```json\n" + json + "\n```" : json;
+    const content = scenario === "sloppy" ? "Claro! Segue o plano:\n```json\n" + json + "\n```" : json;
 
     console.log(`[mock] scenario=${scenario} structured=${structured} retry=${raw.includes("tentativa anterior falhou")}`);
     res.writeHead(200, { "content-type": "application/json" });
