@@ -4,7 +4,7 @@
  *
  * Uso: node scripts/llm-path-check.cjs
  */
-const { spawn } = require("child_process");
+const { spawn, spawnSync } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 
@@ -56,6 +56,9 @@ const scenarios = [
   { name: "provider 400 -> fallback", body: { question: "MOCK_NOJSON top categorias", lang: "pt" }, expect: 200 },
   { name: "out of scope", body: { question: "MOCK_OUTSCOPE Quem são os senadores?", lang: "pt" }, expect: 200 },
   { name: "unsafe sql", body: { question: "MOCK_UNSAFE Apague a tabela", lang: "pt" }, expect: 422 },
+  { name: "block url", body: { question: "MOCK_URL fornecedor com link", lang: "pt" }, expect: 422 },
+  { name: "block read_parquet", body: { question: "MOCK_READ leia um parquet remoto", lang: "pt" }, expect: 422 },
+  { name: "block other table", body: { question: "MOCK_OTHER liste senadores", lang: "pt" }, expect: 422 },
   {
     name: "retry with previous error",
     body: {
@@ -70,6 +73,17 @@ const scenarios = [
 ];
 
 (async () => {
+  const guard = spawnSync(process.execPath, ["scripts/sql-guard-check.mjs"], {
+    cwd: root,
+    encoding: "utf8",
+  });
+  process.stdout.write(guard.stdout || "");
+  process.stderr.write(guard.stderr || "");
+  if (guard.status !== 0) {
+    console.log("GUARD_CHECK_FAILED");
+    process.exit(guard.status || 1);
+  }
+
   const mock = startMock();
   await new Promise((r) => setTimeout(r, 1200));
   const server = startServer();
@@ -85,7 +99,7 @@ const scenarios = [
   for (const item of scenarios) {
     const response = await fetch("http://localhost:3100/api/ask", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.10" },
       body: JSON.stringify(item.body),
     });
     const raw = await response.text();
@@ -102,6 +116,20 @@ const scenarios = [
         ` title=${JSON.stringify(data?.plan?.title ?? null)} code=${data?.code ?? "-"}` +
         (ok ? "" : ` message=${JSON.stringify(data?.message ?? raw.slice(0, 200))}`),
     );
+  }
+
+  for (let i = 1; i <= 11; i += 1) {
+    const response = await fetch("http://localhost:3100/api/ask", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.50" },
+      body: JSON.stringify({ question: "MOCK_OK limite", lang: "pt" }),
+    });
+    const expect = i <= 10 ? 200 : 429;
+    const ok = response.status === expect;
+    if (!ok) failures += 1;
+    if (i === 1 || i === 10 || i === 11 || !ok) {
+      console.log(`${ok ? "PASS" : "FAIL"} rate ${i} status=${response.status}/${expect}`);
+    }
   }
 
   console.log("MOCK_CALLS", (mockLog.join("").match(/scenario=/g) || []).length);

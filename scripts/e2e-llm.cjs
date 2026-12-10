@@ -6,7 +6,7 @@
  * Sobe o mock (scripts/mock-llm.cjs) e o Next já compilado, roda o Playwright e
  * derruba tudo no fim.
  */
-const { spawn } = require("child_process");
+const { spawn, spawnSync } = require("child_process");
 const path = require("path");
 const { chromium } = require("playwright");
 
@@ -28,6 +28,17 @@ async function waitFor(url, tries = 80) {
 }
 
 (async () => {
+  const guard = spawnSync(process.execPath, ["scripts/sql-guard-check.mjs"], {
+    cwd: root,
+    encoding: "utf8",
+  });
+  process.stdout.write(guard.stdout || "");
+  process.stderr.write(guard.stderr || "");
+  if (guard.status !== 0) {
+    console.log("GUARD_CHECK_FAILED");
+    process.exit(guard.status || 1);
+  }
+
   const mock = spawn(process.execPath, ["scripts/mock-llm.cjs"], { cwd: root, stdio: "ignore" });
   const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", "3100"], {
     cwd: root,
@@ -110,6 +121,12 @@ async function waitFor(url, tries = 80) {
     await ask("MOCK_UNSAFE apague tudo", 3, 4000);
     const unsafeText = await page.$eval(".chat-scroll", (n) => n.innerText);
     if (!/recusada|rejected|unsafe|segurança/i.test(unsafeText)) failures += 1;
+
+    await ask("MOCK_READ leia um parquet remoto", 3, 4000);
+    const readText = await page.$eval(".chat-scroll", (n) => n.innerText);
+    const readOk = /recusada|rejected|unsafe|segurança/i.test(readText);
+    if (!readOk) failures += 1;
+    console.log(`${readOk ? "PASS" : "FAIL"} guarda recusou read_parquet no chat`);
 
     console.log("CHAT_ERRORS", JSON.stringify(errors.slice(0, 5)));
     if (errors.length) failures += 1;

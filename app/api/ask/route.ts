@@ -3,12 +3,40 @@ import { APICallError, generateObject, generateText, NoObjectGeneratedError, typ
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { AskSchema, PlanSchema, type PlanPayload } from "@/lib/schema";
 import { guardSql } from "@/lib/sql-guard";
+import { resolveOpenRouterBaseURL } from "@/lib/openrouter-base";
 import { SYSTEM_PROMPT, buildPrompt } from "@/lib/prompt";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const TIMEOUT_MS = 32_000;
+const RATE_WINDOW_MS = 60_000;
+const RATE_LIMIT = 10;
+
+const rateBuckets = new Map<string, { resetAt: number; count: number }>();
+
+function clientIp(request: Request): string {
+  const forwarded = request.headers.get("x-forwarded-for");
+  const first = forwarded?.split(",")[0]?.trim();
+  if (first) return first;
+  return request.headers.get("x-real-ip")?.trim() || "local";
+}
+
+function tooManyRequests(ip: string): boolean {
+  const now = Date.now();
+  const current = rateBuckets.get(ip);
+  if (!current || now >= current.resetAt) {
+    rateBuckets.set(ip, { resetAt: now + RATE_WINDOW_MS, count: 1 });
+    if (rateBuckets.size > 2000) {
+      for (const [key, value] of rateBuckets) {
+        if (now >= value.resetAt) rateBuckets.delete(key);
+      }
+    }
+    return false;
+  }
+  current.count += 1;
+  return current.count > RATE_LIMIT;
+}
 
 type Failure = { code: string; status: number; message: string };
 
@@ -32,8 +60,7 @@ function failureFrom(error: unknown): Failure {
   if (status === 401 || status === 403) {
     return { code: "bad_key", status: 401, message: "Chave do OpenRouter inválida." };
   }
-  const message = error instanceof Error ? error.message : "Falha na chamada do modelo.";
-  return { code: "ai_error", status: 502, message };
+  return { code: "ai_error", status: 502, message: "Não foi possível consultar o modelo agora." };
 }
 
 async function parseJsonLoosely(text: string): Promise<PlanPayload | null> {
@@ -65,7 +92,7 @@ async function askModel(model: LanguageModel, prompt: string): Promise<PlanPaylo
       prompt,
       schema: PlanSchema,
       temperature: 0.1,
-      maxRetries: 1,
+      maxRetries: 0,
       abortSignal: AbortSignal.timeout(TIMEOUT_MS),
     });
     return object;
@@ -79,7 +106,7 @@ async function askModel(model: LanguageModel, prompt: string): Promise<PlanPaylo
       system: `${SYSTEM_PROMPT}\n\nResponda SOMENTE com um objeto JSON válido, sem markdown, sem comentários.`,
       prompt: `${prompt}\n\nFormato exato: {"inScope":boolean,"sql":string|null,"title":string,"chartType":"kpi"|"line"|"area"|"bar"|"table","xKey":string|null,"yKey":string|null,"interpretation":string|null}`,
       temperature: 0,
-      maxRetries: 1,
+      maxRetries: 0,
       abortSignal: AbortSignal.timeout(TIMEOUT_MS),
     });
 
@@ -92,6 +119,16 @@ async function askModel(model: LanguageModel, prompt: string): Promise<PlanPaylo
 }
 
 export async function POST(request: Request) {
+  if (tooManyRequests(clientIp(request))) {
+    return NextResponse.json(
+      {
+        code: "too_many_requests",
+        message: "Muitas perguntas seguidas. Espere um minuto e tente de novo.",
+      },
+      { status: 429 },
+    );
+  }
+
   let body: unknown;
   try {
     body = await request.json();
@@ -117,14 +154,19 @@ export async function POST(request: Request) {
 
   const openrouter = createOpenRouter({
     apiKey,
-    // Permite apontar para um gateway compatível (auto-hospedado, proxy ou mock de teste).
-    baseURL: process.env.OPENROUTER_BASE_URL?.trim() || undefined,
+    baseURL: resolveOpenRouterBaseURL(),
   });
   const primary = process.env.OPENROUTER_MODEL?.trim() || "openrouter/free";
-  const fallbacks = (process.env.OPENROUTER_FALLBACK_MODELS ?? "")
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean);
+  // Em produção só o modelo principal. Fora dela, no máximo um reserva, para
+  // uma lista longa no ambiente não disparar uma cascata de chamadas.
+  const fallbacks =
+    process.env.NODE_ENV === "production"
+      ? []
+      : (process.env.OPENROUTER_FALLBACK_MODELS ?? "")
+          .split(",")
+          .map((item) => item.trim())
+          .filter(Boolean)
+          .slice(0, 1);
 
   const prompt = buildPrompt({
     question: parsed.data.question,

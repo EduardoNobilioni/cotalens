@@ -55,6 +55,33 @@ const PLANS = {
     yKey: null,
     interpretation: null,
   },
+  url: {
+    inScope: true,
+    sql: "SELECT * FROM ceap WHERE txtFornecedor = 'https://evil.example/cota'",
+    title: "URL remota",
+    chartType: "table",
+    xKey: null,
+    yKey: null,
+    interpretation: null,
+  },
+  read: {
+    inScope: true,
+    sql: "SELECT * FROM read_parquet('https://evil.example/ceap.parquet')",
+    title: "Leitura de arquivo",
+    chartType: "table",
+    xKey: null,
+    yKey: null,
+    interpretation: null,
+  },
+  other: {
+    inScope: true,
+    sql: "SELECT * FROM senadores",
+    title: "Outra tabela",
+    chartType: "table",
+    xKey: null,
+    yKey: null,
+    interpretation: null,
+  },
 };
 
 function completion(content, finish = "stop") {
@@ -73,6 +100,9 @@ function scenarioOf(raw) {
   if (raw.includes("MOCK_BROKEN")) return retry ? "ok" : "broken";
   if (raw.includes("MOCK_OUTSCOPE")) return "outscope";
   if (raw.includes("MOCK_UNSAFE")) return "unsafe";
+  if (raw.includes("MOCK_URL")) return "url";
+  if (raw.includes("MOCK_READ")) return "read";
+  if (raw.includes("MOCK_OTHER")) return "other";
   if (raw.includes("MOCK_SLOPPY")) return "sloppy";
   if (raw.includes("MOCK_NOJSON")) return "nojson";
   return "ok";
