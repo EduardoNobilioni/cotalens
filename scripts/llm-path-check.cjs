@@ -84,6 +84,17 @@ const scenarios = [
     process.exit(guard.status || 1);
   }
 
+  const safety = spawnSync(process.execPath, ["scripts/export-prompt-check.mjs"], {
+    cwd: root,
+    encoding: "utf8",
+  });
+  process.stdout.write(safety.stdout || "");
+  process.stderr.write(safety.stderr || "");
+  if (safety.status !== 0) {
+    console.log("EXPORT_PROMPT_CHECK_FAILED");
+    process.exit(safety.status || 1);
+  }
+
   const mock = startMock();
   await new Promise((r) => setTimeout(r, 1200));
   const server = startServer();
