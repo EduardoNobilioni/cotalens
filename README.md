@@ -1,10 +1,20 @@
 # CotaLens
 
+**[Acessar aplicação ao vivo](https://cotalens.vercel.app)** · **Dados abertos (CEAP 2025–2026)** · **DuckDB-WASM no navegador**
+
 Explorador em linguagem natural da **CEAP** — a Cota para o Exercício da Atividade
 Parlamentar da Câmara dos Deputados do Brasil. Você faz uma pergunta; o app pede a
 um LLM **apenas um `SELECT`**, valida esse SQL, executa no seu navegador com
 DuckDB-WASM sobre o Parquet oficial e monta KPIs, gráficos e tabelas a partir do
 resultado real.
+
+<p>
+  <img src="docs/screenshots/desktop-grafico-dark.png" alt="CotaLens — gráfico interativo da CEAP" width="49%" />
+  <img src="docs/screenshots/desktop-drawer-sql.png" alt="CotaLens — gaveta Inspecionar dados com SQL auditável" width="49%" />
+</p>
+<p>
+  <img src="docs/screenshots/mobile-graficos.png" alt="CotaLens no celular, com os gráficos da CEAP" width="280" />
+</p>
 
 Nenhum registro sai do seu computador. Ao modelo vão somente a pergunta e o
 schema da base.
@@ -41,8 +51,9 @@ cp .env.example .env.local
 # OPENROUTER_API_KEY=sk-or-...
 ```
 
-Opcional: `OPENROUTER_MODEL` (padrão `openrouter/free`),
-`OPENROUTER_FALLBACK_MODELS` (lista separada por vírgula) e `OPENROUTER_BASE_URL`
+Opcional: `OPENROUTER_MODEL` (padrão `google/gemma-4-26b-a4b-it:free`),
+`OPENROUTER_FALLBACK_MODELS` (até 2, também em produção; padrão
+`google/gemma-4-31b-it:free,openrouter/free`) e `OPENROUTER_BASE_URL`
 para apontar a um gateway compatível.
 
 Se a chave faltar, estourar o limite do provedor gratuito (429) ou o modelo
@@ -67,8 +78,8 @@ npm run check:demo   # 6 perguntas de ouro, tema, idioma, mobile, SQL na gaveta
 ```
 
 O mock (`scripts/mock-llm.cjs`) responde como um provedor compatível com OpenRouter:
-aceita `response_format` estruturado, recusa quando o cenário pede e devolve JSON em
-texto para exercitar o fallback. Nenhuma checagem gasta créditos de IA.
+devolve JSON em texto, também dentro de markdown, e recusa `response_format` quando
+o cenário pede. Nenhuma checagem gasta créditos de IA.
 
 ## O que dá para perguntar
 
