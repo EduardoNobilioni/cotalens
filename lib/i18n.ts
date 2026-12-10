@@ -7,13 +7,19 @@ export const dict = {
     source: "dadosabertos.camara.leg.br · CEAP 2025–2026",
     newAnalysis: "Nova análise",
     chatTitle: "Pergunte aos dados da cota parlamentar",
-    chatDesc:
-      "Pergunte em português ou inglês. A resposta vem de um SQL que roda no seu navegador, sobre o arquivo oficial da Câmara.",
+    introWhatLabel: "O que é",
+    introWhat:
+      "Explorador aberto dos gastos da Cota Parlamentar da Câmara dos Deputados (CEAP 2025–2026), com dados oficiais reais.",
+    introHowLabel: "Como funciona",
+    introHow:
+      "Faça qualquer pergunta em linguagem natural, ou use um atalho. A IA gera o SQL e executa no seu navegador via DuckDB-WASM, criando gráficos interativos.",
+    introAuditLabel: "Transparência",
+    introAudit: "Em cada gráfico, o botão Inspecionar dados mostra o SQL exato que foi executado.",
     suggestionsLabel: "Perguntas sugeridas",
     placeholder: "Pergunte sobre gastos, partidos, UFs, fornecedores…",
     placeholderShort: "Pergunte sobre a CEAP…",
     send: "Enviar",
-    hint: "Tudo roda localmente. Sem chave de IA, o modo demo responde às perguntas sugeridas.",
+    hint: "Tudo roda no seu navegador, sobre os dados oficiais. Sem chave de IA, as perguntas sugeridas continuam disponíveis.",
     you: "Você",
     analyst: "CotaLens",
     kpiTotal: "Total no recorte",
@@ -47,8 +53,6 @@ export const dict = {
     errorGuard: "A consulta gerada foi recusada pela validação de segurança.",
     errorGeneric: "Algo falhou ao executar a análise.",
     retry: "Tentar de novo",
-    demoChip: "Modo demo",
-    demoNote: "Resposta do cache local. Nenhuma chamada de IA foi feita.",
     aiChip: "SQL gerado por IA",
     provisionalChip: "2026 parcial",
     provisional:
@@ -94,13 +98,19 @@ export const dict = {
     source: "dadosabertos.camara.leg.br · CEAP 2025–2026",
     newAnalysis: "New analysis",
     chatTitle: "Ask the parliamentary allowance data",
-    chatDesc:
-      "Ask in Portuguese or English. Every answer comes from SQL running in your browser over the official Chamber file.",
+    introWhatLabel: "What it is",
+    introWhat:
+      "An open explorer of Chamber of Deputies allowance spending (CEAP 2025–2026), using real official data.",
+    introHowLabel: "How it works",
+    introHow:
+      "Ask anything in plain language, or use a shortcut. The AI writes the SQL and runs it in your browser via DuckDB-WASM, drawing interactive charts.",
+    introAuditLabel: "Transparency",
+    introAudit: "On every chart, the Inspect data button shows the exact SQL that ran.",
     suggestionsLabel: "Suggested questions",
     placeholder: "Ask about spending, parties, states, suppliers…",
     placeholderShort: "Ask about CEAP…",
     send: "Send",
-    hint: "Everything runs locally. Without an AI key, demo mode answers the suggested questions.",
+    hint: "Everything runs in your browser, on the official data. Without an AI key, the suggested questions still work.",
     you: "You",
     analyst: "CotaLens",
     kpiTotal: "Total in scope",
@@ -134,8 +144,6 @@ export const dict = {
     errorGuard: "The generated query was rejected by the safety validation.",
     errorGeneric: "Something failed while running the analysis.",
     retry: "Try again",
-    demoChip: "Demo mode",
-    demoNote: "Served from the local cache. No AI call was made.",
     aiChip: "AI-generated SQL",
     provisionalChip: "2026 partial",
     provisional:

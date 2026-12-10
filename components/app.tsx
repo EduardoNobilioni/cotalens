@@ -105,6 +105,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    if (messages.length === 0 && !busy) return;
     chatEnd.current?.scrollIntoView({ block: "end", behavior: "smooth" });
   }, [messages, busy]);
 
@@ -374,9 +375,20 @@ export function App() {
 
         <div className="chat-scroll">
           {messages.length === 0 && (
-            <div>
+            <div className="intro">
               <h1 className="chat-empty-title">{t.chatTitle}</h1>
-              <p className="chat-empty-desc">{t.chatDesc}</p>
+              <p className="intro-line">
+                <span className="intro-kicker">{t.introWhatLabel}</span>
+                {t.introWhat}
+              </p>
+              <p className="intro-line">
+                <span className="intro-kicker">{t.introHowLabel}</span>
+                {t.introHow}
+              </p>
+              <p className="intro-line">
+                <span className="intro-kicker">{t.introAuditLabel}</span>
+                {t.introAudit}
+              </p>
 
               <div className="notice" style={{ marginTop: 16 }}>
                 <InfoIcon />

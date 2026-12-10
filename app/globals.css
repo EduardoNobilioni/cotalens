@@ -444,11 +444,29 @@ body {
   color: var(--md-on-surface);
 }
 
-.chat-empty-desc {
+.intro {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 100%;
+}
+
+.intro-line {
   margin: 0;
   font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--md-on-surface);
+  overflow-wrap: anywhere;
+}
+
+.intro-kicker {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--md-on-surface-variant);
-  max-width: 42ch;
 }
 
 .suggestions-label {
