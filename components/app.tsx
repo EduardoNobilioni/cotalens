@@ -7,6 +7,7 @@ import { GOLD, findGold } from "@/lib/gold";
 import { guardSql } from "@/lib/sql-guard";
 import { datasetOverview, getConnection, runQuery } from "@/lib/duckdb";
 import { currency, number } from "@/lib/format";
+import { duckDbErrorText } from "@/lib/duckdb-error.mjs";
 import { derive } from "@/lib/analysis";
 import { Brand } from "./brand";
 import { LangPills, SendIcon, ThemeToggle, InfoIcon } from "./controls";
@@ -184,9 +185,10 @@ export function App() {
         return finish(result, { ...plan, demo });
       } catch (firstError) {
         const message = firstError instanceof Error ? firstError.message : String(firstError);
+        const duckError = duckDbErrorText(message);
 
-        // Um retry automático: o erro real do DuckDB volta para o modelo corrigir.
-        if (!demo) {
+        // Um retry automático: só o erro real do DuckDB volta para o modelo corrigir.
+        if (!demo && duckError) {
           try {
             const response = await fetch("/api/ask", {
               method: "POST",
@@ -195,7 +197,7 @@ export function App() {
                 question,
                 lang,
                 previousSql: plan.sql,
-                previousError: message,
+                previousError: duckError,
               }),
             });
             if (response.ok) {

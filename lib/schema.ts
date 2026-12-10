@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { duckDbErrorText } from "./duckdb-error.mjs";
 
 /**
  * Contrato único entre a IA e o app.
@@ -40,7 +41,13 @@ export const AskSchema = z.object({
   question: z.string().min(2).max(500),
   lang: z.enum(["pt", "en"]).default("pt"),
   previousSql: z.string().max(4000).nullable().optional(),
-  previousError: z.string().max(1200).nullable().optional(),
+  // Até 900 caracteres. Texto que não é erro do DuckDB vira null e não entra no prompt.
+  previousError: z
+    .string()
+    .max(900)
+    .nullable()
+    .optional()
+    .transform((value) => duckDbErrorText(value)),
 });
 
 export type AskPayload = z.infer<typeof AskSchema>;
