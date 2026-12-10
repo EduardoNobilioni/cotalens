@@ -12,6 +12,10 @@ const allow = [
   ["cte", "WITH t AS (SELECT * FROM ceap) SELECT * FROM t"],
   ["cte chain", "WITH a AS (SELECT * FROM ceap), b AS (SELECT * FROM a) SELECT * FROM b JOIN ceap ON true"],
   ["gold categories", "SELECT txtDescricao AS categoria FROM ceap WHERE ano = 2025 GROUP BY txtDescricao"],
+  [
+    "top per party",
+    "WITH ranked AS (SELECT sgPartido AS partido, txNomeParlamentar AS deputado, ROUND(SUM(vlrLiquido), 2) AS total, ROW_NUMBER() OVER (PARTITION BY sgPartido ORDER BY SUM(vlrLiquido) DESC) AS rn FROM ceap WHERE is_lideranca = false GROUP BY sgPartido, txNomeParlamentar) SELECT partido, deputado, total FROM ranked WHERE rn = 1 ORDER BY total DESC LIMIT 20",
+  ],
   ["comment url", "SELECT * FROM ceap -- https://exemplo.invalid\nWHERE ano = 2025"],
   ["word in text", "SELECT * FROM ceap WHERE txtFornecedor = 'read_csv'"],
 ];

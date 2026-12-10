@@ -90,7 +90,17 @@ Pergunta: "Quais deputados mais gastaram em 2025?"
 SELECT txNomeParlamentar AS deputado, sgPartido AS partido, sgUF AS uf,
        ROUND(SUM(vlrLiquido), 2) AS total
 FROM ceap WHERE ano = 2025 AND is_lideranca = false
-GROUP BY deputado, partido, uf ORDER BY total DESC LIMIT 10`;
+GROUP BY deputado, partido, uf ORDER BY total DESC LIMIT 10
+
+Pergunta: "Qual deputado gastou mais por partido?"
+WITH ranked AS (
+  SELECT sgPartido AS partido, txNomeParlamentar AS deputado,
+         ROUND(SUM(vlrLiquido), 2) AS total,
+         ROW_NUMBER() OVER (PARTITION BY sgPartido ORDER BY SUM(vlrLiquido) DESC) AS rn
+  FROM ceap WHERE is_lideranca = false
+  GROUP BY sgPartido, txNomeParlamentar
+)
+SELECT partido, deputado, total FROM ranked WHERE rn = 1 ORDER BY total DESC LIMIT 20`;
 
 /** JSON com < e > escapados, para o texto do visitante não fechar o bloco. */
 function fenceData(tag: string, value: string): string {

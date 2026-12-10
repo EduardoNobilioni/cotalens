@@ -8,10 +8,11 @@ import { SYSTEM_PROMPT, buildPrompt } from "@/lib/prompt";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-// Principal + 2 reservas, 14s cada, cabem neste teto da função.
+// Até 3 tentativas, 22s cada, com teto de 50s para caber na função.
 export const maxDuration = 60;
 
-const TIMEOUT_MS = 14_000;
+const ATTEMPT_MS = 22_000;
+const BUDGET_MS = 50_000;
 const DEFAULT_PRIMARY = "google/gemma-4-26b-a4b-it:free";
 const DEFAULT_FALLBACKS = ["google/gemma-4-31b-it:free", "openrouter/free"];
 const RATE_WINDOW_MS = 60_000;
@@ -80,7 +81,8 @@ async function parseJsonLoosely(text: string): Promise<PlanPayload | null> {
 
 function fallbackModels(primary: string): string[] {
   const raw = process.env.OPENROUTER_FALLBACK_MODELS;
-  const source = raw === undefined ? DEFAULT_FALLBACKS : raw.split(",");
+  // Variável vazia não pode apagar os reservas. Só uma lista de verdade substitui o padrão.
+  const source = raw === undefined || raw.trim() === "" ? DEFAULT_FALLBACKS : raw.split(",");
   const seen = new Set<string>([primary]);
   const picked: string[] = [];
   for (const item of source) {
@@ -93,7 +95,12 @@ function fallbackModels(primary: string): string[] {
   return picked;
 }
 
-async function askModel(model: LanguageModel, prompt: string): Promise<PlanPayload> {
+function safeErrorText(error: unknown): string {
+  const message = error instanceof Error ? error.message : "";
+  return message.replace(/sk-or-v1-[a-z0-9]+/gi, "[key]").slice(0, 160);
+}
+
+async function askModel(model: LanguageModel, prompt: string, timeoutMs: number): Promise<PlanPayload> {
   // Modelos gratuitos costumam recusar `response_format` (json_schema).
   // Pedimos o JSON no texto e validamos com o mesmo schema de antes.
   const { text } = await generateText({
@@ -101,8 +108,9 @@ async function askModel(model: LanguageModel, prompt: string): Promise<PlanPaylo
     system: `${SYSTEM_PROMPT}\n\nResponda SOMENTE com um objeto JSON válido, sem markdown, sem comentários.`,
     prompt: `${prompt}\n\nFormato exato: {"inScope":boolean,"sql":string|null,"title":string,"chartType":"kpi"|"line"|"area"|"bar"|"table","xKey":string|null,"yKey":string|null,"interpretation":string|null}`,
     temperature: 0,
+    maxOutputTokens: 900,
     maxRetries: 0,
-    abortSignal: AbortSignal.timeout(TIMEOUT_MS),
+    abortSignal: AbortSignal.timeout(timeoutMs),
   });
 
   const parsed = await parseJsonLoosely(text);
@@ -163,10 +171,21 @@ export async function POST(request: Request) {
   });
 
   let lastFailure: Failure | null = null;
+  const started = Date.now();
 
   for (const modelId of [primary, ...fallbacks]) {
+    const remaining = BUDGET_MS - (Date.now() - started);
+    if (remaining < 8_000) break;
     try {
-      const plan = await askModel(openrouter(modelId), prompt);
+      const plan = await askModel(
+        openrouter(modelId, {
+          // Sem cadeia de raciocínio: o modelo gratuito estourava os 14s e a rota devolvia 502.
+          reasoning: { effort: "none", exclude: true },
+          provider: { sort: "latency" },
+        }),
+        prompt,
+        Math.min(ATTEMPT_MS, remaining),
+      );
 
       if (!plan.inScope) {
         return NextResponse.json({ plan: { ...plan, sql: null }, model: modelId });
@@ -191,6 +210,7 @@ export async function POST(request: Request) {
       });
     } catch (error) {
       lastFailure = failureFrom(error);
+      console.error(`[ask] ${modelId} status=${statusOf(error) ?? "none"} ${safeErrorText(error)}`);
       // Chave inválida não melhora tentando outro modelo.
       if (lastFailure.code === "bad_key") break;
     }
