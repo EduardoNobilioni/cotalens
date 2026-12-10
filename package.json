@@ -1,0 +1,39 @@
+{
+  "name": "cotalens",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CotaLens - Generative UI over Brazil's open parliamentary spending data (CEAP), querying a local DuckDB-WASM dataset.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit",
+    "check:demo": "node scripts/e2e-check.cjs",
+    "check:api": "node scripts/llm-path-check.cjs",
+    "check:llm": "node scripts/e2e-llm.cjs",
+    "data": "python scripts/build_parquet.py",
+    "data:refresh": "python scripts/build_parquet.py --refresh",
+    "postinstall": "node scripts/copy-duckdb.mjs"
+  },
+  "dependencies": {
+    "@duckdb/duckdb-wasm": "1.32.0",
+    "@openrouter/ai-sdk-provider": "^3.1.0",
+    "ai": "^7.1.4",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "recharts": "^3.11.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "playwright": "^1.65.2",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.0"
+  }
+}

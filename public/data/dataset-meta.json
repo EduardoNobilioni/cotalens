@@ -1,0 +1,46 @@
+{
+  "dataset": "CEAP - Cota para o Exercício da Atividade Parlamentar",
+  "publisher": "Câmara dos Deputados - Dados Abertos",
+  "url": "https://dadosabertos.camara.leg.br/",
+  "years": [
+    2025,
+    2026
+  ],
+  "rows": 305856,
+  "columns": [
+    "ideCadastro",
+    "txNomeParlamentar",
+    "sgPartido",
+    "sgUF",
+    "txtDescricao",
+    "txtFornecedor",
+    "txtCNPJCPF",
+    "vlrLiquido",
+    "vlrDocumento",
+    "vlrGlosa",
+    "mes",
+    "ano",
+    "is_estorno",
+    "is_lideranca"
+  ],
+  "parquet_bytes": 4579878,
+  "generated_at": "2026-12-10T13:25:31+00:00",
+  "retention_notice_days": 90,
+  "leadership_rows": 1619,
+  "refund_rows": 47,
+  "total_net": 391403748.29,
+  "sources": {
+    "2025": {
+      "file": "Ano-2025.csv.zip",
+      "bytes": 6015626,
+      "sha256": "1e16e4ca8e019b7232c2edc7fe4f0ca3759c409ec0027da48df38f72d13704af",
+      "url": "https://www.camara.leg.br/cotas/Ano-2025.csv.zip"
+    },
+    "2026": {
+      "file": "Ano-2026.csv.zip",
+      "bytes": 4997504,
+      "sha256": "5c9eb042d14b2f2118a9b8127ba16bbe858be5d138304a6473a0193516347ec2",
+      "url": "https://www.camara.leg.br/cotas/Ano-2026.csv.zip"
+    }
+  }
+}
