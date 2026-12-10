@@ -709,7 +709,7 @@ body {
   padding: 22px 24px 18px;
   box-shadow: var(--shadow-card);
   animation: rise 0.25s ease-out;
-  scroll-margin-top: 84px;
+  scroll-margin-top: 12px;
 }
 
 @keyframes rise {
@@ -724,6 +724,11 @@ body {
   gap: 16px;
   margin-bottom: 16px;
   flex-wrap: wrap;
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--md-surface-container-lowest);
+  padding-bottom: 8px;
 }
 
 .viz-title {
@@ -858,6 +863,7 @@ body {
 
 .viz-title-text {
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 @media (min-width: 641px) {
@@ -944,6 +950,14 @@ body {
 .chart-wrap {
   width: 100%;
   min-height: 260px;
+  margin-bottom: 6px;
+}
+
+.chart-scroll {
+  width: 100%;
+  max-height: 1280px;
+  overflow-y: auto;
+  overflow-x: hidden;
   margin-bottom: 6px;
 }
 

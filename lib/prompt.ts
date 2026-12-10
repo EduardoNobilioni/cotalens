@@ -63,7 +63,13 @@ REGRAS OBRIGATÓRIAS
    e ordene por ela. Nunca devolva ano e mes em colunas separadas.
 6. Quando comparar categorias por texto, use LIKE com um prefixo distintivo
    (ex.: txtDescricao LIKE 'PASSAGEM AÉREA%'), porque há pontos e espaços irregulares.
-7. Sempre aplique LIMIT: no máximo 20 em rankings, 50 em tabelas detalhadas.
+7. Limite de linhas só em ranking ou detalhe, nunca num recorte completo por UF:
+   - Por UF (sgUF), quando a pergunta NÃO pede um top N: não use LIMIT.
+     Filtre sgUF IS NOT NULL e devolva todas as UFs distintas.
+     No CEAP são 27 (26 estados e o DF).
+   - Se a pessoa pedir "top 10 UFs" ou outro N, aí sim use LIMIT N.
+   - Ranking aberto de deputados, fornecedores ou lançamentos individuais: no máximo 20.
+   - Tabela detalhada, com várias colunas de cada lançamento: no máximo 50.
 8. Arredonde dinheiro com ROUND(..., 2) e dê apelidos curtos, sem acento e sem espaço
    (total, media_por_deputado, deputados, lancamentos, notas, periodo, categoria, fornecedor).
 9. xKey e yKey devem ser EXATAMENTE os apelidos que aparecem no resultado do SQL.
@@ -100,7 +106,15 @@ WITH ranked AS (
   FROM ceap WHERE is_lideranca = false
   GROUP BY sgPartido, txNomeParlamentar
 )
-SELECT partido, deputado, total FROM ranked WHERE rn = 1 ORDER BY total DESC LIMIT 20`;
+SELECT partido, deputado, total FROM ranked WHERE rn = 1 ORDER BY total DESC LIMIT 20
+
+Pergunta: "Quanto cada UF gastou?" Recorte completo, sem LIMIT: são as 27 UFs. "top 10 UFs" usaria LIMIT 10.
+SELECT sgUF AS uf, ROUND(SUM(vlrLiquido), 2) AS total
+FROM ceap
+WHERE sgUF IS NOT NULL
+GROUP BY uf
+ORDER BY total DESC
+`;
 
 /** JSON com < e > escapados, para o texto do visitante não fechar o bloco. */
 function fenceData(tag: string, value: string): string {
