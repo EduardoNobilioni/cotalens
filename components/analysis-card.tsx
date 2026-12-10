@@ -76,15 +76,13 @@ export function AnalysisCard({
         <span className="chart-type-tag">{chartTag}</span>
       </div>
 
-      <div className="meta-row" style={{ marginTop: 0, marginBottom: 12 }}>
-        {plan.demo ? (
-          <span className="chip chip-accent">{t.demoChip}</span>
-        ) : (
-          <span className="chip">{t.aiChip}</span>
-        )}
-        {touches2026 && <span className="chip chip-warn">{t.provisionalChip}</span>}
-        {usesLeadershipRule && <span className="chip">{t.leadershipNote}</span>}
-      </div>
+      {(!plan.demo || touches2026 || usesLeadershipRule) && (
+        <div className="meta-row" style={{ marginTop: 0, marginBottom: 12 }}>
+          {!plan.demo && <span className="chip">{t.aiChip}</span>}
+          {touches2026 && <span className="chip chip-warn">{t.provisionalChip}</span>}
+          {usesLeadershipRule && <span className="chip">{t.leadershipNote}</span>}
+        </div>
+      )}
 
       <p className="viz-narrative">
         {derived.narrative}

@@ -146,7 +146,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         code: "no_key",
-        message: "Defina OPENROUTER_API_KEY para perguntas livres. O modo demo continua funcionando.",
+        message: "Defina OPENROUTER_API_KEY para perguntas livres. As perguntas sugeridas continuam disponíveis.",
       },
       { status: 503 },
     );
