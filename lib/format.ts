@@ -123,14 +123,23 @@ export function columnLabel(key: string, lang: Lang): string {
   return key.replace(/_/g, " ").replace(/\b\p{L}/gu, (letter) => letter.toLocaleUpperCase(locale));
 }
 
-const FORMULA_PREFIX = /^[=+\-@]/;
+/**
+ * Fórmula de planilha: o primeiro caractere, depois de espaço, tabulação ou
+ * quebra de linha, é = + - ou @. Vale para cabeçalho e para célula de texto.
+ */
+const FORMULA_START = /^[\s\t\r\n]*[=+\-@]/;
 
-function csvEscape(text: string): string {
-  if (/[",\r\n]/.test(text) || text.startsWith("'")) return `"${text.replace(/"/g, '""')}"`;
-  return text;
+function neutralizeFormula(text: string): string {
+  return FORMULA_START.test(text) ? `' ${text}` : text;
 }
 
-/** CSV com aspas e trava de fórmula: texto que começa com = + - @ ganha o prefixo `' `. */
+function csvEscape(text: string): string {
+  const safe = neutralizeFormula(text);
+  if (/[",\r\n\t]/.test(safe) || safe.startsWith("'")) return `"${safe.replace(/"/g, '""')}"`;
+  return safe;
+}
+
+/** CSV com aspas. Cabeçalho e texto que parecem fórmula ganham o prefixo `' `. Números ficam números. */
 export function toCsv(columns: string[], rows: Row[], lang: Lang): string {
   const header = columns.map((column) => csvEscape(columnLabel(column, lang))).join(",");
   const body = rows.map((row) =>
@@ -140,8 +149,7 @@ export function toCsv(columns: string[], rows: Row[], lang: Lang): string {
         if (typeof value === "number" && Number.isFinite(value)) return String(value);
         if (typeof value === "boolean") return value ? "true" : "false";
         if (value === null || value === undefined) return "";
-        const text = String(value);
-        return csvEscape(FORMULA_PREFIX.test(text) ? `' ${text}` : text);
+        return csvEscape(String(value));
       })
       .join(","),
   );

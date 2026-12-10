@@ -39,6 +39,17 @@ async function waitFor(url, tries = 80) {
     process.exit(guard.status || 1);
   }
 
+  const safety = spawnSync(process.execPath, ["scripts/export-prompt-check.mjs"], {
+    cwd: root,
+    encoding: "utf8",
+  });
+  process.stdout.write(safety.stdout || "");
+  process.stderr.write(safety.stderr || "");
+  if (safety.status !== 0) {
+    console.log("EXPORT_PROMPT_CHECK_FAILED");
+    process.exit(safety.status || 1);
+  }
+
   const mock = spawn(process.execPath, ["scripts/mock-llm.cjs"], { cwd: root, stdio: "ignore" });
   const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", "3100"], {
     cwd: root,
