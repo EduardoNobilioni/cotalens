@@ -10,10 +10,10 @@ build/
 next-env.d.ts
 *.tsbuildinfo
 
-# env
+# env (o exemplo versionado é a única exceção)
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 
 # evidências locais de teste
 evidence/
