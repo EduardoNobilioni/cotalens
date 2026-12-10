@@ -40,6 +40,8 @@ export function periodLabel(value: unknown, lang: Lang): string {
 }
 
 /** Formata qualquer célula: número vira moeda quando a coluna é monetária. */
+const NAME_COL = /(categoria|descricao|descrição|fornecedor|nome|txnome)/i;
+
 export function cell(value: unknown, key: string, lang: Lang, moneyKeys?: Set<string> | string[]): string {
   if (value === null || value === undefined || value === "") return "—";
   if (typeof value === "number") {
@@ -50,7 +52,100 @@ export function cell(value: unknown, key: string, lang: Lang, moneyKeys?: Set<st
     return number(value, lang);
   }
   if (typeof value === "boolean") return value ? (lang === "pt" ? "Sim" : "Yes") : lang === "pt" ? "Não" : "No";
-  return String(value);
+  const text = String(value);
+  return NAME_COL.test(key) ? displayName(text, lang) : text;
+}
+
+const PT_SMALL = new Set([
+  "de", "da", "do", "das", "dos", "e", "em", "para", "com", "por", "a", "o", "as", "os",
+  "ou", "no", "na", "nos", "nas", "ao", "aos", "um", "uma",
+]);
+const EN_SMALL = new Set(["of", "the", "and", "or", "for", "in", "on", "to", "a", "an"]);
+
+/** Nomes crus da CEAP (CAIXA ALTA, ponto solto, vírgula colada) viram Title Case. */
+export function displayName(raw: unknown, lang: Lang): string {
+  const original = String(raw ?? "").replace(/\s+/g, " ").trim();
+  if (!original) return "";
+  if (/^[A-Z0-9]{1,6}$/.test(original)) return original;
+  if (/^\d{4}-\d{2}$/.test(original)) return periodLabel(original, lang);
+
+  const text = original
+    .replace(/\s+([,.;:])/g, "$1")
+    .replace(/([,;:])(?=\S)/g, "$1 ")
+    .replace(/\.(?=\s|$)/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const letters = text.replace(/[^A-Za-zÀ-ÖØ-öø-ÿ]/g, "");
+  if (letters.length < 4) return text;
+  const uppers = letters.replace(/[^A-ZÁÉÍÓÚÂÊÔÃÕÇÀÈÌÒÙÄËÏÖÜ]/g, "");
+  if (uppers.length / letters.length < 0.6) return text;
+
+  const locale = lang === "pt" ? "pt-BR" : "en-US";
+  const small = lang === "pt" ? PT_SMALL : EN_SMALL;
+  return text
+    .split(" ")
+    .map((word, index) => {
+      const lower = word.toLocaleLowerCase(locale);
+      const bare = lower.replace(/[^a-zà-ÿ]/gi, "");
+      if (index > 0 && small.has(bare)) return lower;
+      if (bare.length > 0 && bare.length <= 3 && word === word.toLocaleUpperCase(locale)) return word;
+      return lower.charAt(0).toLocaleUpperCase(locale) + lower.slice(1);
+    })
+    .join(" ");
+}
+
+const COLUMN_LABELS: Record<string, Record<Lang, string>> = {
+  categoria: { pt: "Categoria", en: "Category" },
+  lancamentos: { pt: "Lançamentos", en: "Records" },
+  total: { pt: "Total", en: "Total" },
+  periodo: { pt: "Período", en: "Period" },
+  divulgacao: { pt: "Divulgação", en: "Publicity" },
+  passagens: { pt: "Passagens", en: "Airfare" },
+  uf: { pt: "UF", en: "State" },
+  deputados: { pt: "Deputados", en: "Lawmakers" },
+  media_por_deputado: { pt: "Média por deputado", en: "Average per lawmaker" },
+  partido: { pt: "Partido", en: "Party" },
+  documento: { pt: "Documento", en: "Tax ID" },
+  fornecedor: { pt: "Fornecedor", en: "Supplier" },
+  notas: { pt: "Notas", en: "Invoices" },
+  estornos: { pt: "Estornos", en: "Refunds" },
+  glosas: { pt: "Glosas", en: "Write-offs" },
+  total_liquido: { pt: "Total líquido", en: "Net total" },
+  ano_inicial: { pt: "Ano inicial", en: "First year" },
+  ano_final: { pt: "Ano final", en: "Last year" },
+};
+
+export function columnLabel(key: string, lang: Lang): string {
+  const known = COLUMN_LABELS[key.toLowerCase()];
+  if (known) return known[lang];
+  const locale = lang === "pt" ? "pt-BR" : "en-US";
+  return key.replace(/_/g, " ").replace(/\b\p{L}/gu, (letter) => letter.toLocaleUpperCase(locale));
+}
+
+const FORMULA_PREFIX = /^[=+\-@]/;
+
+function csvEscape(text: string): string {
+  if (/[",\r\n]/.test(text) || text.startsWith("'")) return `"${text.replace(/"/g, '""')}"`;
+  return text;
+}
+
+/** CSV com aspas e trava de fórmula: texto que começa com = + - @ ganha o prefixo `' `. */
+export function toCsv(columns: string[], rows: Row[], lang: Lang): string {
+  const header = columns.map((column) => csvEscape(columnLabel(column, lang))).join(",");
+  const body = rows.map((row) =>
+    columns
+      .map((column) => {
+        const value = row[column];
+        if (typeof value === "number" && Number.isFinite(value)) return String(value);
+        if (typeof value === "boolean") return value ? "true" : "false";
+        if (value === null || value === undefined) return "";
+        const text = String(value);
+        return csvEscape(FORMULA_PREFIX.test(text) ? `' ${text}` : text);
+      })
+      .join(","),
+  );
+  return [header, ...body].join("\r\n");
 }
 
 export function isMoneyKey(key: string): boolean {

@@ -1,26 +1,26 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Analysis, AnalysisPlan, ChatMessage, Lang } from "@/lib/types";
-import { dict } from "@/lib/i18n";
+import type { Analysis, AnalysisPlan, ChatMessage, Lang, QueryResult } from "@/lib/types";
+import { dict, fill } from "@/lib/i18n";
 import { GOLD, findGold } from "@/lib/gold";
 import { guardSql } from "@/lib/sql-guard";
 import { datasetOverview, getConnection, runQuery } from "@/lib/duckdb";
 import { currency, number } from "@/lib/format";
+import { derive } from "@/lib/analysis";
 import { Brand } from "./brand";
 import { LangPills, SendIcon, ThemeToggle, InfoIcon } from "./controls";
 import { AnalysisCard } from "./analysis-card";
-import { DataTable } from "./data-table";
+import { ChartView } from "./chart-view";
 import { useMaxWidth } from "./use-narrow";
 
 type Phase = "idle" | "engine" | "downloading" | "indexing" | "ready" | "error";
 
-const OVERVIEW_SQL = `SELECT COUNT(*) AS lancamentos,
-       COUNT(DISTINCT ideCadastro) AS deputados,
-       ROUND(SUM(vlrLiquido), 2) AS total_liquido,
-       MIN(ano) AS ano_inicial,
-       MAX(ano) AS ano_final
-FROM ceap`;
+const PANORAMA_SQL = `SELECT ano || '-' || printf('%02d', mes) AS periodo,
+       ROUND(SUM(vlrLiquido), 2) AS total
+FROM ceap
+GROUP BY periodo
+ORDER BY periodo`;
 
 function readTheme(): "light" | "dark" {
   if (typeof window === "undefined") return "light";
@@ -42,6 +42,7 @@ export function App() {
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [cards, setCards] = useState<Analysis[]>([]);
+  const [usedGold, setUsedGold] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -52,6 +53,7 @@ export function App() {
   const [progress, setProgress] = useState(0);
   const [bootError, setBootError] = useState<string | null>(null);
   const [overview, setOverview] = useState<Awaited<ReturnType<typeof datasetOverview>> | null>(null);
+  const [panorama, setPanorama] = useState<QueryResult | null>(null);
 
   const chatEnd = useRef<HTMLDivElement | null>(null);
   const canvasScroll = useRef<HTMLDivElement | null>(null);
@@ -89,10 +91,13 @@ export function App() {
         if (!alive) return;
         setPhase("ready");
         setProgress(100);
-        return datasetOverview();
+        return Promise.all([datasetOverview(), runQuery(PANORAMA_SQL)]);
       })
       .then((result) => {
-        if (alive && result) setOverview(result);
+        if (!alive || !result) return;
+        const [overviewResult, panoramaResult] = result;
+        if (overviewResult) setOverview(overviewResult);
+        if (panoramaResult) setPanorama(panoramaResult);
       })
       .catch((error: unknown) => {
         if (!alive) return;
@@ -129,19 +134,25 @@ export function App() {
   }, [lang]);
 
   const suggestions = useMemo(
-    () =>
-      GOLD.map((entry) => ({ id: entry.id, text: entry.question[lang] })).filter(
-        (entry) => !messages.some((message) => message.role === "user" && message.text === entry.text),
-      ),
-    [lang, messages],
+    () => GOLD.filter((entry) => !usedGold.includes(entry.id)).map((entry) => ({ id: entry.id, text: entry.question[lang] })),
+    [lang, usedGold],
   );
 
-  const pushMessage = useCallback((role: ChatMessage["role"], text: string) => {
-    setMessages((prev) => [...prev, { id: crypto.randomUUID(), role, text }]);
+  const asked = messages.some((message) => message.role === "user");
+
+  const pushMessage = useCallback((role: ChatMessage["role"], text: string, cardId?: string) => {
+    setMessages((prev) => [...prev, { id: crypto.randomUUID(), role, text, cardId }]);
+  }, []);
+
+  const focusCard = useCallback((id: string) => {
+    setMobileTab("charts");
+    window.setTimeout(() => {
+      document.getElementById(`card-${id}`)?.scrollIntoView({ block: "start", behavior: "smooth" });
+    }, 80);
   }, []);
 
   const execute = useCallback(
-    async (question: string, plan: AnalysisPlan, demo: boolean): Promise<AnalysisPlan | null> => {
+    async (question: string, plan: AnalysisPlan, demo: boolean): Promise<{ narrative: string; cardId: string } | null> => {
       const check = guardSql(plan.sql);
       if (!check.ok || !check.executable) {
         setCards((prev) => [
@@ -158,13 +169,19 @@ export function App() {
         return null;
       }
 
-      try {
-        const result = await runQuery(check.executable);
+      const finish = (result: Awaited<ReturnType<typeof runQuery>>, resolved: AnalysisPlan) => {
+        const cardId = crypto.randomUUID();
+        const narrative = derive(result, resolved, lang).narrative;
         setCards((prev) => [
           ...prev,
-          { id: crypto.randomUUID(), plan: { ...plan, demo }, question, result, error: null, createdAt: Date.now() },
+          { id: cardId, plan: resolved, question, result, error: null, createdAt: Date.now() },
         ]);
-        return { ...plan, demo };
+        return { narrative, cardId };
+      };
+
+      try {
+        const result = await runQuery(check.executable);
+        return finish(result, { ...plan, demo });
       } catch (firstError) {
         const message = firstError instanceof Error ? firstError.message : String(firstError);
 
@@ -187,18 +204,7 @@ export function App() {
               if (retryCheck.ok && retryCheck.executable) {
                 const resolved: AnalysisPlan = { ...data.plan, demo: false };
                 const result = await runQuery(retryCheck.executable);
-                setCards((prev) => [
-                  ...prev,
-                  {
-                    id: crypto.randomUUID(),
-                    plan: resolved,
-                    question,
-                    result,
-                    error: null,
-                    createdAt: Date.now(),
-                  },
-                ]);
-                return resolved;
+                return finish(result, resolved);
               }
             }
           } catch {
@@ -240,11 +246,12 @@ export function App() {
       try {
         const gold = findGold(question, lang);
         if (gold) {
+          setUsedGold((prev) => (prev.includes(gold.id) ? prev : [...prev, gold.id]));
           const plan = gold.plan[lang];
           const resolved = await execute(question, plan, true);
           if (resolved) {
             setMobileTab("charts");
-            pushMessage("agent", `${resolved.title}.`);
+            pushMessage("agent", resolved.narrative, resolved.cardId);
           } else {
             pushMessage("agent", t.errorSql);
           }
@@ -294,7 +301,7 @@ export function App() {
         const resolved = await execute(question, plan, false);
         if (resolved) {
           setMobileTab("charts");
-          pushMessage("agent", `${resolved.title}.`);
+          pushMessage("agent", resolved.narrative, resolved.cardId);
         } else {
           pushMessage("agent", t.errorSql);
         }
@@ -312,6 +319,7 @@ export function App() {
   const reset = () => {
     setCards([]);
     setMessages([]);
+    setUsedGold([]);
     setNotice(null);
     setDraft("");
     setMobileTab("chat");
@@ -331,16 +339,37 @@ export function App() {
               ? bootError ?? t.errorGeneric
               : t.loadingEngine;
 
+  const themeLabel = theme === "dark" ? t.themeToLight : t.themeToDark;
+  const suggestionList = (
+    <div className="suggestions">
+      {suggestions.map((item, index) => (
+        <button
+          key={item.id}
+          type="button"
+          className="suggestion"
+          onClick={() => ask(item.text)}
+          disabled={busy || phase !== "ready"}
+        >
+          <span className="suggestion-num">{String(index + 1).padStart(2, "0")}</span>
+          <span>{item.text}</span>
+        </button>
+      ))}
+    </div>
+  );
+
   return (
-    <div className="app-shell" data-mobile-tab={mobileTab}>
+    <div className="app-shell" data-mobile-tab={mobileTab} data-ready={phase === "ready" ? "true" : "false"}>
       <header className="mobile-topbar">
         <div className="mobile-top-row">
           <Brand lang={lang} compact />
           <div className="mobile-utilities">
             <LangPills lang={lang} onChange={setLang} />
-            <ThemeToggle theme={theme} onToggle={() => setTheme(theme === "dark" ? "light" : "dark")} label={t.themeToggle} />
+            <ThemeToggle theme={theme} onToggle={() => setTheme(theme === "dark" ? "light" : "dark")} label={themeLabel} />
           </div>
         </div>
+        <button type="button" className="btn btn-tonal mobile-new" onClick={reset}>
+          {t.newAnalysis}
+        </button>
         <div className="mobile-tabs" role="tablist" aria-label={t.boardTitle}>
           <button
             type="button"
@@ -377,43 +406,30 @@ export function App() {
           {messages.length === 0 && (
             <div className="intro">
               <h1 className="chat-empty-title">{t.chatTitle}</h1>
-              <p className="intro-line">
-                <span className="intro-kicker">{t.introWhatLabel}</span>
-                {t.introWhat}
-              </p>
-              <p className="intro-line">
-                <span className="intro-kicker">{t.introHowLabel}</span>
-                {t.introHow}
-              </p>
-              <p className="intro-line">
-                <span className="intro-kicker">{t.introAuditLabel}</span>
-                {t.introAudit}
-              </p>
-
-              <div className="notice" style={{ marginTop: 16 }}>
-                <InfoIcon />
-                <span>
-                  {phase === "ready"
-                    ? t.dataNote
-                    : phase === "error"
-                      ? `${t.errorGeneric} ${bootError ?? ""}`
-                      : phaseText}
-                  {phase !== "ready" && phase !== "error" && (
-                    <span className="loading-bar" style={{ marginTop: 8 }}>
-                      <span className="spinner" aria-hidden="true" />
-                    </span>
-                  )}
-                </span>
-              </div>
+              <p className="intro-brief">{t.introBrief}</p>
+              {phase === "error" && (
+                <div className="notice notice-warn">
+                  <InfoIcon />
+                  <span>{bootError ?? t.errorGeneric}</span>
+                </div>
+              )}
             </div>
           )}
 
-          {messages.map((message) => (
-            <div key={message.id} className={`msg ${message.role === "user" ? "msg-user" : "msg-agent"}`}>
-              <div className="msg-bubble">{message.text}</div>
-              <span className="msg-meta">{message.role === "user" ? t.you : t.analyst}</span>
-            </div>
-          ))}
+          {messages.map((message) => {
+            const cardPos = message.cardId ? cards.findIndex((card) => card.id === message.cardId) + 1 : 0;
+            return (
+              <div key={message.id} className={`msg ${message.role === "user" ? "msg-user" : "msg-agent"}`}>
+                <div className="msg-bubble">{message.text}</div>
+                {message.cardId && cardPos > 0 && (
+                  <button type="button" className="see-chart" onClick={() => focusCard(message.cardId!)}>
+                    {fill(t.seeChart, { n: String(cardPos).padStart(2, "0") })}
+                  </button>
+                )}
+                <span className="msg-meta">{message.role === "user" ? t.you : t.analyst}</span>
+              </div>
+            );
+          })}
 
           {busy && (
             <div className="msg msg-agent">
@@ -435,25 +451,20 @@ export function App() {
             </div>
           )}
 
-          {suggestions.length > 0 && (
-            <div style={{ marginTop: messages.length === 0 ? 4 : 6 }}>
-              <div className="suggestions-label">{t.suggestionsLabel}</div>
-              <div className="suggestions">
-                {suggestions.map((item, index) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className="suggestion"
-                    onClick={() => ask(item.text)}
-                    disabled={busy || phase !== "ready"}
-                  >
-                    <span className="suggestion-num">{String(index + 1).padStart(2, "0")}</span>
-                    <span>{item.text}</span>
-                  </button>
-                ))}
+          {suggestions.length > 0 &&
+            (asked ? (
+              <details className="suggestions-fold">
+                <summary className="suggestions-more">
+                  {t.moreSuggestions} ({suggestions.length})
+                </summary>
+                {suggestionList}
+              </details>
+            ) : (
+              <div>
+                <div className="suggestions-label">{t.suggestionsLabel}</div>
+                {suggestionList}
               </div>
-            </div>
-          )}
+            ))}
 
           <div ref={chatEnd} />
         </div>
@@ -483,10 +494,6 @@ export function App() {
               <SendIcon />
             </button>
           </form>
-          <p className="composer-hint">
-            <span>{t.hint}</span>
-            <span className="mono">{phase === "ready" ? `DuckDB · ${progress}%` : `${progress}%`}</span>
-          </p>
         </div>
       </aside>
 
@@ -502,7 +509,7 @@ export function App() {
               <LangPills lang={lang} onChange={setLang} />
             </div>
             <div className="desktop-only">
-              <ThemeToggle theme={theme} onToggle={() => setTheme(theme === "dark" ? "light" : "dark")} label={t.themeToggle} />
+              <ThemeToggle theme={theme} onToggle={() => setTheme(theme === "dark" ? "light" : "dark")} label={themeLabel} />
             </div>
           </div>
         </header>
@@ -528,7 +535,6 @@ export function App() {
                 <div className="kpi-value">
                   {overview ? currency(Number(overview.rows[0]?.total_liquido ?? 0), lang, true) : "—"}
                 </div>
-                <div className="kpi-sub">2025–2026</div>
               </div>
               <div className="kpi">
                 <div className="kpi-label">{t.rowCount}</div>
@@ -549,9 +555,15 @@ export function App() {
                 <div className="kpi-value">
                   {overview ? `${overview.rows[0]?.ano_inicial}–${overview.rows[0]?.ano_final}` : "—"}
                 </div>
-                <div className="kpi-sub">CEAP 2025–2026</div>
               </div>
             </div>
+
+            {panorama && panorama.rows.length > 0 && (
+              <>
+                <h3 className="panorama-title">{t.panoramaTitle}</h3>
+                <ChartView result={panorama} chartType="area" xKey="periodo" valueKeys={["total"]} lang={lang} />
+              </>
+            )}
 
             <div className="notice notice-warn">
               <InfoIcon />
@@ -559,22 +571,19 @@ export function App() {
             </div>
           </section>
 
-          {cards.length === 0 && (
-            <div className="loading-card">
-              <h3 style={{ margin: 0, fontFamily: "var(--font-heading)", fontSize: 16 }}>{t.emptyCanvasTitle}</h3>
-              <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-                {t.emptyCanvasDesc}
-              </p>
-              <div className="stack">
-                <div className="skeleton" style={{ width: "72%" }} />
-                <div className="skeleton" style={{ width: "54%" }} />
-                <div className="skeleton" style={{ width: "64%" }} />
-              </div>
-            </div>
-          )}
-
           {cards.map((card, index) => (
-            <AnalysisCard key={card.id} analysis={card} index={index + 1} lang={lang} onRetry={() => ask(card.question)} />
+            <AnalysisCard
+              key={card.id}
+              analysis={card}
+              index={index + 1}
+              total={cards.length}
+              lang={lang}
+              onRetry={() => ask(card.question)}
+              onJump={(target) => {
+                const next = cards[target - 1];
+                if (next) focusCard(next.id);
+              }}
+            />
           ))}
 
           {busy && (

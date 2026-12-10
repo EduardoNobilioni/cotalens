@@ -3,33 +3,44 @@
 import { useState } from "react";
 import type { Analysis, Lang } from "@/lib/types";
 import { derive } from "@/lib/analysis";
-import { dict } from "@/lib/i18n";
+import { dict, fill } from "@/lib/i18n";
+import { toCsv } from "@/lib/format";
 import { ChartView } from "./chart-view";
 import { DataTable } from "./data-table";
-import { ChevronIcon } from "./controls";
+
+type Panel = "chart" | "table" | "sql";
+
+function pad(value: number): string {
+  return String(value).padStart(2, "0");
+}
 
 export function AnalysisCard({
   analysis,
   index,
+  total,
   lang,
   onRetry,
+  onJump,
 }: {
   analysis: Analysis;
   index: number;
+  total: number;
   lang: Lang;
   onRetry: () => void;
+  onJump: (index: number) => void;
 }) {
   const t = dict[lang];
-  const [open, setOpen] = useState(false);
+  const [panel, setPanel] = useState<Panel>("chart");
+  const [copied, setCopied] = useState(false);
   const { plan, result, error } = analysis;
 
   if (error || !result) {
     return (
-      <section className="viz-card">
+      <section className="viz-card" id={`card-${analysis.id}`}>
         <div className="viz-head">
           <div className="viz-title-wrap">
             <h2 className="viz-title">
-              <span className="viz-num">{String(index).padStart(2, "0")}</span>
+              <span className="viz-num">{pad(index)}</span>
               {t.errorTitle}
             </h2>
             <p className="viz-subtitle">{analysis.question}</p>
@@ -62,13 +73,35 @@ export function AnalysisCard({
 
   const touches2026 = /2026/.test(plan.sql);
   const usesLeadershipRule = /is_lideranca/i.test(plan.sql);
+  const showChart = plan.chartType === "line" || plan.chartType === "area" || plan.chartType === "bar";
+
+  const copySql = async () => {
+    try {
+      await navigator.clipboard.writeText(plan.sql);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  const exportCsv = () => {
+    const csv = toCsv(result.columns, result.rows, lang);
+    const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `cotalens-${pad(index)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
-    <section className="viz-card" aria-labelledby={`viz-${analysis.id}`}>
+    <section className="viz-card" id={`card-${analysis.id}`} aria-labelledby={`viz-${analysis.id}`}>
       <div className="viz-head">
         <div className="viz-title-wrap">
           <h2 className="viz-title" id={`viz-${analysis.id}`}>
-            <span className="viz-num">{String(index).padStart(2, "0")}</span>
+            <span className="viz-num">{pad(index)}</span>
             <span className="viz-title-text">{plan.title}</span>
           </h2>
           <p className="viz-subtitle">{analysis.question}</p>
@@ -99,17 +132,102 @@ export function AnalysisCard({
         ))}
       </div>
 
-      {plan.chartType !== "table" && plan.chartType !== "kpi" && (
-        <ChartView
-          result={result}
-          chartType={plan.chartType}
-          xKey={derived.xKey}
-          valueKeys={derived.valueKeys}
-          lang={lang}
-        />
-      )}
+      <div className="card-tools">
+        <div className="segmented" role="tablist" aria-label={t.viewAs}>
+          <button
+            type="button"
+            role="tab"
+            className="segmented-btn"
+            aria-selected={panel === "chart"}
+            onClick={() => setPanel("chart")}
+          >
+            {t.tabChart}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className="segmented-btn tab-table"
+            aria-selected={panel === "table"}
+            onClick={() => setPanel("table")}
+          >
+            {t.tabTable}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className="segmented-btn tab-sql"
+            aria-selected={panel === "sql"}
+            onClick={() => setPanel("sql")}
+          >
+            {t.tabSql}
+          </button>
+        </div>
+        <div className="card-tool-actions">
+          {total > 1 && (
+            <div className="card-pager" aria-label={fill(t.seeChart, { n: pad(index) })}>
+              <button
+                type="button"
+                className="index-step"
+                disabled={index <= 1}
+                aria-label={t.prev}
+                onClick={() => onJump(index - 1)}
+              >
+                ‹
+              </button>
+              <span className="card-index-label">
+                #{pad(index)} / #{pad(total)}
+              </span>
+              <button
+                type="button"
+                className="index-step"
+                disabled={index >= total}
+                aria-label={t.next}
+                onClick={() => onJump(index + 1)}
+              >
+                ›
+              </button>
+            </div>
+          )}
+          <button type="button" className="btn btn-ghost" onClick={copySql}>
+            {copied ? t.copied : t.copySql}
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={exportCsv}>
+            {t.exportCsv}
+          </button>
+        </div>
+      </div>
 
-      <DataTable columns={result.columns} rows={result.rows} lang={lang} moneyKeys={derived.valueKeys} />
+      <div hidden={panel !== "chart"}>
+        {panel === "chart" && showChart && (
+          <ChartView
+            result={result}
+            chartType={plan.chartType as "line" | "area" | "bar"}
+            xKey={derived.xKey}
+            valueKeys={derived.valueKeys}
+            lang={lang}
+          />
+        )}
+        {panel === "chart" && !showChart && <p className="chart-empty">{t.numbersAbove}</p>}
+      </div>
+
+      {/* A tabela fica no DOM para a conferência, mas some da tela fora da aba. */}
+      <div hidden={panel !== "table"}>
+        <DataTable columns={result.columns} rows={result.rows} lang={lang} moneyKeys={derived.valueKeys} />
+      </div>
+
+      <div hidden={panel !== "sql"}>
+        <div className="inspect-label">{t.executedSql}</div>
+        <pre className="inspect-sql">{plan.sql}</pre>
+        <div className="meta-row">
+          <span className="chip">
+            {result.rows.length} {t.rowsReturned}
+          </span>
+          <span className="chip">
+            {result.ms} ms · {t.execTime}
+          </span>
+          <span className="chip">{t.sqlCap}</span>
+        </div>
+      </div>
 
       <div className="viz-footer">
         <div className="viz-footer-bar">
@@ -117,35 +235,7 @@ export function AnalysisCard({
             <span className="dot" aria-hidden="true" />
             {t.sourceNote}
           </span>
-          <button
-            type="button"
-            className="inspect-toggle"
-            aria-expanded={open}
-            aria-controls={`inspect-${analysis.id}`}
-            onClick={() => setOpen((value) => !value)}
-          >
-            {t.inspect}
-            <ChevronIcon />
-          </button>
         </div>
-
-        {open && (
-          <div className="inspect-drawer" id={`inspect-${analysis.id}`}>
-            <div>
-              <div className="inspect-label">{t.executedSql}</div>
-              <pre className="inspect-sql">{plan.sql}</pre>
-              <div className="meta-row">
-                <span className="chip">
-                  {result.rows.length} {t.rowsReturned}
-                </span>
-                <span className="chip">
-                  {result.ms} ms · {t.execTime}
-                </span>
-                <span className="chip">{t.sqlCap}</span>
-              </div>
-            </div>
-          </div>
-        )}
       </div>
     </section>
   );
