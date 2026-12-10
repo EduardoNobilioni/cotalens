@@ -279,7 +279,10 @@ export function ChartView({
               axisLine={false}
             />
             <Tooltip
-              position={{ x: axisWidth + 12 }}
+              // 12 keeps the phone bubble clear of the siglas without a sideways scrollbar.
+              // 40 keeps the desktop bubble in the plot, past the label column.
+              position={{ x: axisWidth + (compact ? 12 : 40) }}
+              isAnimationActive={false}
               allowEscapeViewBox={{ x: true, y: true }}
               wrapperStyle={{ zIndex: 5, pointerEvents: "none" }}
               cursor={{ fill: "var(--md-surface-container)", opacity: 0.6 }}
