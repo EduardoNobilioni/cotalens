@@ -36,10 +36,7 @@ async function lastCard(page) {
 
   await page.goto("http://localhost:3100", { waitUntil: "networkidle" });
   await page.waitForFunction(
-    () => {
-      const el = document.querySelector(".composer-hint .mono");
-      return el && el.textContent.includes("100%");
-    },
+    () => document.querySelector(".app-shell")?.getAttribute("data-ready") === "true",
     { timeout: 90000 },
   );
   await settle(page, 800);
@@ -50,6 +47,12 @@ async function lastCard(page) {
 
   const results = [];
   for (let i = 0; i < 6; i++) {
+    const summary = await page.$(".suggestions-more");
+    if (summary) {
+      const open = await summary.evaluate((el) => Boolean(el.parentElement && el.parentElement.open));
+      if (!open) await summary.click();
+      await settle(page, 200);
+    }
     const buttons = await page.$$(".suggestion");
     if (!buttons.length) {
       console.log("NO_SUGGESTIONS_LEFT", i);
@@ -68,9 +71,9 @@ async function lastCard(page) {
 
   await page.screenshot({ path: `${OUT}/02-desktop-1440-resultados.png` });
 
-  const inspectButtons = await page.$$(".inspect-toggle");
-  if (inspectButtons.length) {
-    await inspectButtons[inspectButtons.length - 1].click();
+  const sqlTabs = await page.$$(".tab-sql");
+  if (sqlTabs.length) {
+    await sqlTabs[sqlTabs.length - 1].click();
     await settle(page, 400);
     const sql = await page.$eval(".inspect-sql", (n) => n.textContent);
     console.log("INSPECT_SQL", sql.replace(/\s+/g, " ").slice(0, 120));
@@ -106,10 +109,7 @@ async function lastCard(page) {
   mp.on("pageerror", (err) => errors.push(`mobile pageerror: ${err.message}`));
   await mp.goto("http://localhost:3100", { waitUntil: "networkidle" });
   await mp.waitForFunction(
-    () => {
-      const el = document.querySelector(".composer-hint .mono");
-      return el && el.textContent.includes("100%");
-    },
+    () => document.querySelector(".app-shell")?.getAttribute("data-ready") === "true",
     { timeout: 90000 },
   );
   await settle(mp, 500);

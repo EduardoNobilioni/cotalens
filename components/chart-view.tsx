@@ -7,6 +7,7 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  LabelList,
   Line,
   LineChart,
   ResponsiveContainer,
@@ -15,7 +16,7 @@ import {
   YAxis,
 } from "recharts";
 import type { Lang, QueryResult } from "@/lib/types";
-import { currency, isMoneyKey, isPercentKey, number, periodLabel, percent } from "@/lib/format";
+import { columnLabel, currency, displayName, isMoneyKey, isPercentKey, number, periodLabel, percent } from "@/lib/format";
 import { useMaxWidth } from "./use-narrow";
 
 const SERIES = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)", "var(--series-5)"];
@@ -58,7 +59,7 @@ function TooltipBox({
             : number(raw, lang);
         return (
           <div className="chart-tooltip-row" key={`${key}-${index}`}>
-            <span style={{ color: item.color }}>{prettySeries(String(item.name ?? key))}</span>
+            <span style={{ color: item.color }}>{String(item.name ?? columnLabel(key, lang))}</span>
             <span>{text}</span>
           </div>
         );
@@ -67,12 +68,15 @@ function TooltipBox({
   );
 }
 
-export function prettySeries(key: string): string {
-  return key
-    .replace(/_/g, " ")
-    .replace(/\b\w/g, (letter) => letter.toUpperCase())
-    .replace(/Pct/g, "%")
-    .replace(/Vlr/g, "Valor");
+function seriesName(key: string, lang: Lang): string {
+  return columnLabel(key, lang);
+}
+
+function axisText(value: unknown, xKey: string, lang: Lang): string {
+  const text = String(value ?? "");
+  if (/periodo|mes|mês/i.test(xKey)) return periodLabel(text, lang);
+  if (/^(uf|partido)$/i.test(xKey) || /^[A-Z0-9]{1,6}$/.test(text)) return text;
+  return displayName(text, lang);
 }
 
 function axisMoney(value: number, lang: Lang): string {
@@ -133,7 +137,7 @@ function WrappedTick({ x = 0, y = 0, payload, max = 26 }: TickProps) {
   );
 }
 
-function SeriesLegend({ keys }: { keys: string[] }) {
+function SeriesLegend({ keys, lang }: { keys: string[]; lang: Lang }) {
   if (keys.length < 2) return null;
   return (
     <ul className="chart-legend">
@@ -144,10 +148,43 @@ function SeriesLegend({ keys }: { keys: string[] }) {
             style={{ background: SERIES[index % SERIES.length] }}
             aria-hidden="true"
           />
-          <span>{prettySeries(key)}</span>
+          <span>{seriesName(key, lang)}</span>
         </li>
       ))}
     </ul>
+  );
+}
+
+function BarEndLabel({
+  x = 0,
+  y = 0,
+  width = 0,
+  height = 0,
+  value = 0,
+  lang,
+  total,
+}: {
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  value?: number;
+  lang: Lang;
+  total: number;
+}) {
+  const amount = Number(value) || 0;
+  const share = total !== 0 ? amount / total : 0;
+  const text = total !== 0 ? `${currency(amount, lang, true)} · ${percent(share, lang)}` : currency(amount, lang, true);
+  return (
+    <text
+      x={x + width + 6}
+      y={y + height / 2}
+      fill="var(--md-on-surface-variant)"
+      fontSize={10}
+      dominantBaseline="central"
+    >
+      {text}
+    </text>
   );
 }
 
@@ -173,7 +210,10 @@ export function ChartView({
 
   const money = valueKeys.some(isMoneyKey);
   const data = rows.map((row) => {
-    const point: Record<string, unknown> = { __x: row[xKey] ?? "—" };
+    const raw = row[xKey] ?? "—";
+    const point: Record<string, unknown> = {
+      __x: chartType === "bar" ? axisText(raw, xKey, lang) : raw,
+    };
     for (const key of valueKeys) {
       const value = row[key];
       point[key] = typeof value === "number" ? value : 0;
@@ -202,10 +242,16 @@ export function ChartView({
 
   if (chartType === "bar") {
     const single = valueKeys[0];
+    const total = data.reduce((sum, row) => sum + Number(row[single] ?? 0), 0);
     return (
       <div className="chart-wrap">
-        <ResponsiveContainer width="100%" height={Math.max(240, Math.min(420, rows.length * 34 + 60))}>
-          <BarChart data={data} layout="vertical" margin={{ top: 4, right: 26, bottom: 4, left: 4 }} barCategoryGap="22%">
+        <ResponsiveContainer width="100%" height={Math.max(240, Math.min(460, rows.length * 36 + 48))}>
+          <BarChart
+            data={data}
+            layout="vertical"
+            margin={{ top: 4, right: compact ? 118 : 136, bottom: 4, left: 4 }}
+            barCategoryGap="22%"
+          >
             {grid}
             <XAxis
               type="number"
@@ -226,10 +272,30 @@ export function ChartView({
               cursor={{ fill: "var(--md-surface-container)", opacity: 0.6 }}
               content={<TooltipBox lang={lang} money={money} xKey={xKey} />}
             />
-            <Bar dataKey={single} name={prettySeries(single)} radius={[0, 7, 7, 0]} maxBarSize={26}>
+            <Bar
+              dataKey={single}
+              name={seriesName(single, lang)}
+              radius={[0, 7, 7, 0]}
+              maxBarSize={26}
+              isAnimationActive={false}
+            >
               {data.map((_, index) => (
                 <Cell key={index} fill={index === 0 ? "var(--series-1)" : "var(--series-4)"} />
               ))}
+              <LabelList
+                dataKey={single}
+                content={(props) => (
+                  <BarEndLabel
+                    x={Number(props.x ?? 0)}
+                    y={Number(props.y ?? 0)}
+                    width={Number(props.width ?? 0)}
+                    height={Number(props.height ?? 0)}
+                    value={Number(props.value ?? 0)}
+                    lang={lang}
+                    total={total}
+                  />
+                )}
+              />
             </Bar>
           </BarChart>
         </ResponsiveContainer>
@@ -245,7 +311,7 @@ export function ChartView({
   if (chartType === "area") {
     return (
       <div className="chart-wrap">
-        <SeriesLegend keys={valueKeys} />
+        <SeriesLegend keys={valueKeys} lang={lang} />
         <ResponsiveContainer width="100%" height={300}>
           <AreaChart {...common}>
             {grid}
@@ -263,7 +329,7 @@ export function ChartView({
                 key={key}
                 type="monotone"
                 dataKey={key}
-                name={prettySeries(key)}
+                name={seriesName(key, lang)}
                 stroke={SERIES[index % SERIES.length]}
                 fill={SERIES[index % SERIES.length]}
                 fillOpacity={0.16}
@@ -281,7 +347,7 @@ export function ChartView({
 
   return (
     <div className="chart-wrap">
-      <SeriesLegend keys={valueKeys} />
+      <SeriesLegend keys={valueKeys} lang={lang} />
       <ResponsiveContainer width="100%" height={300}>
         <LineChart {...common}>
           {grid}
@@ -299,7 +365,7 @@ export function ChartView({
               key={key}
               type="monotone"
               dataKey={key}
-              name={prettySeries(key)}
+              name={seriesName(key, lang)}
               stroke={SERIES[index % SERIES.length]}
               strokeWidth={2.4}
               dot={{ r: 2.4, strokeWidth: 0, fill: SERIES[index % SERIES.length] }}

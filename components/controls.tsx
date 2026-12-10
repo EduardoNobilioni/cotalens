@@ -37,7 +37,7 @@ export function ThemeToggle({
 }) {
   return (
     <button type="button" className="icon-btn" onClick={onToggle} aria-label={label} title={label}>
-      {theme === "light" ? (
+      {theme === "dark" ? (
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path
             d="M12 3v2.2M12 18.8V21M4.2 12H2M22 12h-2.2M6.3 6.3 4.8 4.8M19.2 19.2l-1.5-1.5M17.7 6.3l1.5-1.5M4.8 19.2l1.5-1.5"

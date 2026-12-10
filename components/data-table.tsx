@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { Lang, Row } from "@/lib/types";
-import { cell, isCountKey, isMoneyKey } from "@/lib/format";
+import { cell, columnLabel, isCountKey, isMoneyKey } from "@/lib/format";
 import { dict } from "@/lib/i18n";
 
 const PAGE = 10;
@@ -114,7 +114,7 @@ export function DataTable({
                     onClick={() => toggleSort(column)}
                     aria-label={`${column} — ${sort?.key === column ? sort.dir : "sort"}`}
                   >
-                    {column.replace(/_/g, " ")}
+                    {columnLabel(column, lang)}
                     {sort?.key === column && <span aria-hidden="true">{sort.dir === "asc" ? "▲" : "▼"}</span>}
                   </button>
                 </th>

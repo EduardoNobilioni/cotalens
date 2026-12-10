@@ -1,17 +1,43 @@
 import type { Metadata, Viewport } from "next";
+import { Inter, JetBrains_Mono, Newsreader, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
+
+const newsreader = Newsreader({
+  subsets: ["latin"],
+  weight: "600",
+  display: "swap",
+  variable: "--font-newsreader",
+});
+
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-jakarta",
+});
+
+const inter = Inter({
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-inter",
+});
+
+const jetbrains = JetBrains_Mono({
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-jetbrains",
+});
 
 export const metadata: Metadata = {
   title: "CotaLens — Dados abertos da Cota Parlamentar",
   description:
-    "Explore a CEAP (Cota para o Exercício da Atividade Parlamentar) com perguntas em linguagem natural. SQL gerado por IA e executado no seu navegador, sobre os dados abertos oficiais da Câmara dos Deputados.",
+    "Pergunte qualquer coisa sobre os gastos oficiais da Câmara dos Deputados (2025–2026) e veja gráficos e tabelas na hora.",
   applicationName: "CotaLens",
   authors: [{ name: "Eduardo Nobilioni" }],
   keywords: ["CEAP", "dados abertos", "Câmara dos Deputados", "DuckDB", "generative UI", "transparência"],
   icons: { icon: "/cotalens-logo.svg" },
   openGraph: {
     title: "CotaLens",
-    description: "Perguntas em linguagem natural sobre a cota parlamentar, respondidas com SQL local.",
+    description: "Gastos oficiais da Câmara dos Deputados (2025–2026), em gráficos e tabelas.",
     type: "website",
   },
 };
@@ -37,7 +63,12 @@ try {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="pt-BR" data-theme="light" suppressHydrationWarning>
+    <html
+      lang="pt-BR"
+      data-theme="light"
+      className={`${newsreader.variable} ${jakarta.variable} ${inter.variable} ${jetbrains.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>

@@ -41,4 +41,6 @@ export interface ChatMessage {
   id: string;
   role: "user" | "agent";
   text: string;
+  /** Card da prancha que esta resposta abriu. */
+  cardId?: string;
 }

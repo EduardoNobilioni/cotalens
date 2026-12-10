@@ -61,7 +61,7 @@ async function waitFor(url, tries = 80) {
 
     await page.goto("http://localhost:3100", { waitUntil: "networkidle" });
     await page.waitForFunction(
-      () => document.querySelector(".composer-hint .mono")?.textContent.includes("100%"),
+      () => document.querySelector(".app-shell")?.getAttribute("data-ready") === "true",
       { timeout: 90000 },
     );
 

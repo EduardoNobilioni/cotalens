@@ -2,6 +2,7 @@ import type { AnalysisPlan, Lang, QueryResult, Row } from "./types";
 import { dict, fill } from "./i18n";
 import {
   currency,
+  displayName,
   isCountKey,
   labelColumns,
   number,
@@ -24,6 +25,17 @@ export interface Derived {
   primaryKey: string | null;
   xKey: string | null;
   isTime: boolean;
+}
+
+function groupWord(xKey: string | null, isTime: boolean, lang: Lang): string {
+  const t = dict[lang];
+  if (isTime) return t.periodsLabel;
+  const key = (xKey ?? "").toLowerCase();
+  if (key.includes("categoria") || key.includes("descricao")) return t.categories;
+  if (key.includes("partido")) return t.parties;
+  if (key === "uf" || key.includes("estado")) return t.states;
+  if (key.includes("fornecedor")) return t.suppliers;
+  return t.groupsLabel;
 }
 
 function firstLabel(row: Row | null, keys: string[]): string {
@@ -67,14 +79,16 @@ export function derive(result: QueryResult, plan: AnalysisPlan, lang: Lang): Der
   }
 
   const peak = primaryKey ? topRow(rows, primaryKey) : { row: null, value: 0 };
-  const peakLabel = firstLabel(peak.row, xKey ? [xKey, ...labels] : labels);
+  const rawPeak = firstLabel(peak.row, xKey ? [xKey, ...labels] : labels);
+  const peakLabel = !rawPeak || isTime ? rawPeak : displayName(rawPeak, lang);
   const average = rows.length > 0 ? total / rows.length : 0;
+  const noun = groupWord(xKey, isTime, lang);
 
   const kpis: DerivedKpi[] = [
     {
       label: t.kpiTotal,
       value: currency(total, lang, true),
-      sub: `${number(rows.length, lang)} ${isTime ? t.periods : t.lines}`,
+      sub: `${number(rows.length, lang)} ${noun.toLocaleLowerCase(lang === "pt" ? "pt-BR" : "en-US")}`,
     },
     {
       label: peak.value < 0 ? t.kpiPeakNegative : t.kpiPeak,
@@ -87,7 +101,7 @@ export function derive(result: QueryResult, plan: AnalysisPlan, lang: Lang): Der
     },
     isTime
       ? { label: t.kpiSeries, value: number(valueKeys.length, lang) }
-      : { label: t.kpiRows, value: number(rows.length, lang) },
+      : { label: noun, value: number(rows.length, lang) },
   ];
 
   let narrative: string;
@@ -103,10 +117,11 @@ export function derive(result: QueryResult, plan: AnalysisPlan, lang: Lang): Der
       })}`;
     }
   } else {
+    const nounLower = noun.toLocaleLowerCase(lang === "pt" ? "pt-BR" : "en-US");
     narrative = fill(t.narrativeTotal, {
       total: currency(total, lang),
       n: number(rows.length, lang),
-    });
+    }).replace(` ${t.groups}`, ` ${nounLower}`);
     if (peakLabel) {
       const share = total !== 0 ? peak.value / total : 0;
       narrative += ` ${fill(t.narrativeTop, {
