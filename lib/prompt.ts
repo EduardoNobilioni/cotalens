@@ -1,4 +1,7 @@
 import type { Lang } from "./types";
+import { duckDbErrorText } from "./duckdb-error.mjs";
+
+export { duckDbErrorText };
 
 /** Categorias exatas de txtDescricao no dataset (note os pontos finais). */
 export const CATEGORIES = [
@@ -88,56 +91,6 @@ SELECT txNomeParlamentar AS deputado, sgPartido AS partido, sgUF AS uf,
        ROUND(SUM(vlrLiquido), 2) AS total
 FROM ceap WHERE ano = 2025 AND is_lideranca = false
 GROUP BY deputado, partido, uf ORDER BY total DESC LIMIT 10`;
-
-/** Tipos que o DuckDB coloca no começo de um erro real. Texto solto não entra. */
-const DUCKDB_ERROR_KINDS = [
-  "Autoload",
-  "Binder",
-  "Catalog",
-  "Connection",
-  "Constraint",
-  "Conversion",
-  "Decimal",
-  "Dependency",
-  "Divide by Zero",
-  "Executor",
-  "Expression",
-  "Fatal",
-  "HTTP",
-  "IO",
-  "Internal",
-  "Interrupt",
-  "Invalid Input",
-  "Invalid Type",
-  "Invalid",
-  "Mismatch Type",
-  "Not implemented",
-  "Null Pointer",
-  "Object Size",
-  "Out of Memory",
-  "Out of Range",
-  "Parameter Not Allowed",
-  "Parameter Not Resolved",
-  "Parser",
-  "Permission",
-  "Sequence",
-  "Serialization",
-  "Syntax",
-  "Transaction",
-  "Unknown Type",
-];
-
-const DUCKDB_ERROR_RE = new RegExp(
-  `^(?:query_timeout|(?:${DUCKDB_ERROR_KINDS.map((kind) => kind.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")}) Error\\b)`,
-);
-
-/** Devolve o erro só quando ele tem cara de DuckDB (ou do nosso timeout). Caso contrário, null. */
-export function duckDbErrorText(value: string | null | undefined): string | null {
-  if (typeof value !== "string") return null;
-  const text = value.replace(/\u0000/g, "").trim().slice(0, 900);
-  if (!text || !DUCKDB_ERROR_RE.test(text)) return null;
-  return text;
-}
 
 /** JSON com < e > escapados, para o texto do visitante não fechar o bloco. */
 function fenceData(tag: string, value: string): string {
