@@ -115,8 +115,8 @@ export function App() {
     chatEnd.current?.scrollIntoView({ block: "end", behavior: "smooth" });
   }, [messages, busy]);
 
-  // Ao entrar um card novo, leva o topo dele para a área visível (o
-  // scroll-margin do card compensa o cabeçalho fixo da prancha).
+  // Ao entrar um card novo, leva o título dele para o começo da área rolável.
+  // O cabeçalho da prancha fica fora dessa área, então não precisa de folga.
   useEffect(() => {
     if (cards.length === 0) return;
     const nodes = canvasScroll.current?.querySelectorAll<HTMLElement>(".viz-card");

@@ -17,6 +17,7 @@ import {
 } from "recharts";
 import type { Lang, QueryResult } from "@/lib/types";
 import { columnLabel, currency, displayName, isMoneyKey, isPercentKey, number, periodLabel, percent } from "@/lib/format";
+import { CATEGORY_TICK_INTERVAL, barChartHeight, seriesTickPlan } from "@/lib/present";
 import { useMaxWidth } from "./use-narrow";
 
 const SERIES = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)", "var(--series-5)"];
@@ -226,6 +227,7 @@ export function ChartView({
     const text = isPeriod ? periodLabel(value, lang) : String(value ?? "");
     return text.length > 26 ? `${text.slice(0, 25)}…` : text;
   };
+  const ticks = seriesTickPlan(data.length);
 
   const grid = <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 4" vertical={false} />;
   const xAxis = (
@@ -235,17 +237,24 @@ export function ChartView({
       tickLine={false}
       axisLine={{ stroke: "var(--chart-grid)" }}
       tickFormatter={tickLabel}
-      interval="preserveStartEnd"
-      minTickGap={14}
+      interval={ticks.interval}
+      minTickGap={0}
+      angle={ticks.angle}
+      textAnchor={ticks.angle === 0 ? "middle" : "end"}
+      height={ticks.axisHeight}
+      tickMargin={6}
     />
   );
 
   if (chartType === "bar") {
     const single = valueKeys[0];
     const total = data.reduce((sum, row) => sum + Number(row[single] ?? 0), 0);
+    const labels = data.map((row) => String(row.__x ?? ""));
+    const height = barChartHeight(labels, compact);
+    const axisWidth = compact ? 120 : 176;
     return (
-      <div className="chart-wrap">
-        <ResponsiveContainer width="100%" height={Math.max(240, Math.min(460, rows.length * 36 + 48))}>
+      <div className={labels.length > 40 ? "chart-scroll" : "chart-wrap"}>
+        <ResponsiveContainer width="100%" height={height}>
           <BarChart
             data={data}
             layout="vertical"
@@ -263,12 +272,16 @@ export function ChartView({
             <YAxis
               type="category"
               dataKey="__x"
-              width={compact ? 120 : 176}
+              width={axisWidth}
+              interval={CATEGORY_TICK_INTERVAL}
               tick={<WrappedTick max={compact ? 17 : 26} />}
               tickLine={false}
               axisLine={false}
             />
             <Tooltip
+              position={{ x: axisWidth + 12 }}
+              allowEscapeViewBox={{ x: true, y: true }}
+              wrapperStyle={{ zIndex: 5, pointerEvents: "none" }}
               cursor={{ fill: "var(--md-surface-container)", opacity: 0.6 }}
               content={<TooltipBox lang={lang} money={money} xKey={xKey} />}
             />
@@ -305,7 +318,7 @@ export function ChartView({
 
   const common = {
     data,
-    margin: { top: 8, right: 18, bottom: 4, left: 4 },
+    margin: { top: 8, right: 18, bottom: ticks.angle === 0 ? 4 : 8, left: 8 },
   };
 
   if (chartType === "area") {
@@ -320,10 +333,14 @@ export function ChartView({
               tick={{ fill: "var(--chart-axis)", fontSize: 10.5 }}
               tickLine={false}
               axisLine={false}
-              width={62}
+              width={76}
               tickFormatter={(value: number) => axisMoney(value, lang)}
             />
-            <Tooltip content={<TooltipBox lang={lang} money={money} xKey={xKey} />} />
+            <Tooltip
+              allowEscapeViewBox={{ x: true, y: true }}
+              wrapperStyle={{ zIndex: 5, pointerEvents: "none" }}
+              content={<TooltipBox lang={lang} money={money} xKey={xKey} />}
+            />
             {valueKeys.map((key, index) => (
               <Area
                 key={key}
@@ -356,10 +373,14 @@ export function ChartView({
             tick={{ fill: "var(--chart-axis)", fontSize: 10.5 }}
             tickLine={false}
             axisLine={false}
-            width={62}
+            width={76}
             tickFormatter={(value: number) => axisMoney(value, lang)}
           />
-          <Tooltip content={<TooltipBox lang={lang} money={money} xKey={xKey} />} />
+          <Tooltip
+            allowEscapeViewBox={{ x: true, y: true }}
+            wrapperStyle={{ zIndex: 5, pointerEvents: "none" }}
+            content={<TooltipBox lang={lang} money={money} xKey={xKey} />}
+          />
           {valueKeys.map((key, index) => (
             <Line
               key={key}

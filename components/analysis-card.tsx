@@ -5,6 +5,7 @@ import type { Analysis, Lang } from "@/lib/types";
 import { derive } from "@/lib/analysis";
 import { dict, fill } from "@/lib/i18n";
 import { toCsv } from "@/lib/format";
+import { displayInterpretation, displayTitle, initialPanel, sameCaption } from "@/lib/present";
 import { ChartView } from "./chart-view";
 import { DataTable } from "./data-table";
 
@@ -30,11 +31,15 @@ export function AnalysisCard({
   onJump: (index: number) => void;
 }) {
   const t = dict[lang];
-  const [panel, setPanel] = useState<Panel>("chart");
-  const [copied, setCopied] = useState(false);
   const { plan, result, error } = analysis;
+  const derived = !error && result ? derive(result, plan, lang) : null;
+  const [panel, setPanel] = useState<Panel>(() => {
+    if (!derived || !result) return "chart";
+    return initialPanel(plan.chartType, derived.xKey, derived.valueKeys.length, result.rows.length);
+  });
+  const [copied, setCopied] = useState(false);
 
-  if (error || !result) {
+  if (error || !result || !derived) {
     return (
       <section className="viz-card" id={`card-${analysis.id}`}>
         <div className="viz-head">
@@ -59,7 +64,8 @@ export function AnalysisCard({
     );
   }
 
-  const derived = derive(result, plan, lang);
+  const title = displayTitle(plan.title, analysis.question);
+  const note = displayInterpretation(plan.interpretation);
   const chartTag =
     plan.chartType === "line"
       ? t.chartLine
@@ -102,9 +108,9 @@ export function AnalysisCard({
         <div className="viz-title-wrap">
           <h2 className="viz-title" id={`viz-${analysis.id}`}>
             <span className="viz-num">{pad(index)}</span>
-            <span className="viz-title-text">{plan.title}</span>
+            <span className="viz-title-text">{title}</span>
           </h2>
-          <p className="viz-subtitle">{analysis.question}</p>
+          {!sameCaption(title, analysis.question) && <p className="viz-subtitle">{analysis.question}</p>}
         </div>
         <span className="chart-type-tag">{chartTag}</span>
       </div>
@@ -119,7 +125,7 @@ export function AnalysisCard({
 
       <p className="viz-narrative">
         {derived.narrative}
-        {plan.interpretation ? ` ${plan.interpretation}` : ""}
+        {note ? ` ${note}` : ""}
       </p>
 
       <div className="kpi-grid">
