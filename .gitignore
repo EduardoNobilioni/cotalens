@@ -1,0 +1,34 @@
+# dependencies
+node_modules/
+.pnp
+.pnp.*
+
+# next.js
+.next/
+out/
+build/
+next-env.d.ts
+*.tsbuildinfo
+
+# env
+.env
+.env.local
+.env.*.local
+
+# evidências locais de teste
+evidence/
+
+# sistema
+.DS_Store
+Thumbs.db
+*.log
+
+# binários do DuckDB: recriados pelo postinstall (`npm i`)
+public/duckdb/
+
+# CSVs brutos baixados pelo pipeline (o Parquet final é versionado)
+public/data/*.csv
+.cache/
+
+# vínculo local com a Vercel (ids do projeto, sem segredo)
+.vercel/

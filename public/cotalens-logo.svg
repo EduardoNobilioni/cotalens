@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="CotaLens">
+  <title>CotaLens</title>
+  <defs>
+    <clipPath id="cotalens-glass">
+      <circle cx="28" cy="28" r="13.4" />
+    </clipPath>
+  </defs>
+
+  <!-- Container Material Design 3 com alto contraste em temas claro e escuro -->
+  <rect x="2" y="2" width="60" height="60" rx="18" fill="#126FA5" />
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="17.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="1.5" />
+
+  <!-- Câmara óptica interna (transparência e profundidade tonal M3) -->
+  <circle cx="28" cy="28" r="13.4" fill="#08466C" />
+  <path d="M 13 13 L 43 13 L 13 43 Z" fill="#CBE5FF" fill-opacity="0.18" clip-path="url(#cotalens-glass)" />
+
+  <!-- Barras de dados públicos (CEAP) sob a lente -->
+  <rect x="19.1" y="29" width="4.4" height="7.4" rx="2.2" fill="#CBE5FF" />
+  <rect x="25.8" y="19.8" width="4.4" height="16.6" rx="2.2" fill="#74D9B0" />
+  <rect x="32.5" y="24.4" width="4.4" height="12" rx="2.2" fill="#FFFFFF" />
+
+  <!-- Aro óptico em C geométrico -->
+  <path
+    d="M 32.88 43.03 A 15.8 15.8 0 1 1 43.03 32.88"
+    fill="none"
+    stroke="#FFFFFF"
+    stroke-width="4.5"
+    stroke-linecap="round"
+  />
+
+  <!-- Cabo da lente em destaque tonal esmeralda M3 -->
+  <line
+    x1="41.8"
+    y1="41.8"
+    x2="50.8"
+    y2="50.8"
+    stroke="#74D9B0"
+    stroke-width="5.4"
+    stroke-linecap="round"
+  />
+</svg>

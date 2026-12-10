@@ -1,0 +1,584 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Analysis, AnalysisPlan, ChatMessage, Lang } from "@/lib/types";
+import { dict } from "@/lib/i18n";
+import { GOLD, findGold } from "@/lib/gold";
+import { guardSql } from "@/lib/sql-guard";
+import { datasetOverview, getConnection, runQuery } from "@/lib/duckdb";
+import { currency, number } from "@/lib/format";
+import { Brand } from "./brand";
+import { LangPills, SendIcon, ThemeToggle, InfoIcon } from "./controls";
+import { AnalysisCard } from "./analysis-card";
+import { DataTable } from "./data-table";
+import { useMaxWidth } from "./use-narrow";
+
+type Phase = "idle" | "engine" | "downloading" | "indexing" | "ready" | "error";
+
+const OVERVIEW_SQL = `SELECT COUNT(*) AS lancamentos,
+       COUNT(DISTINCT ideCadastro) AS deputados,
+       ROUND(SUM(vlrLiquido), 2) AS total_liquido,
+       MIN(ano) AS ano_inicial,
+       MAX(ano) AS ano_final
+FROM ceap`;
+
+function readTheme(): "light" | "dark" {
+  if (typeof window === "undefined") return "light";
+  const stored = window.localStorage.getItem("cotalens-theme");
+  if (stored === "dark" || stored === "light") return stored;
+  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+function readLang(): Lang {
+  if (typeof window === "undefined") return "pt";
+  const stored = window.localStorage.getItem("cotalens-lang");
+  return stored === "en" ? "en" : "pt";
+}
+
+export function App() {
+  const [lang, setLang] = useState<Lang>("pt");
+  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [hydrated, setHydrated] = useState(false);
+
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [cards, setCards] = useState<Analysis[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  const [mobileTab, setMobileTab] = useState<"chat" | "charts">("chat");
+
+  const narrow = useMaxWidth(640);
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [progress, setProgress] = useState(0);
+  const [bootError, setBootError] = useState<string | null>(null);
+  const [overview, setOverview] = useState<Awaited<ReturnType<typeof datasetOverview>> | null>(null);
+
+  const chatEnd = useRef<HTMLDivElement | null>(null);
+  const canvasScroll = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  const t = dict[lang];
+
+  useEffect(() => {
+    setTheme(readTheme());
+    setLang(readLang());
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    document.documentElement.dataset.theme = theme;
+    window.localStorage.setItem("cotalens-theme", theme);
+  }, [theme, hydrated]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    document.documentElement.lang = lang === "pt" ? "pt-BR" : "en";
+    window.localStorage.setItem("cotalens-lang", lang);
+  }, [lang, hydrated]);
+
+  // Boot do DuckDB + visão geral
+  useEffect(() => {
+    let alive = true;
+    getConnection((message, value) => {
+      if (!alive) return;
+      setPhase(message as Phase);
+      if (typeof value === "number") setProgress(value);
+    })
+      .then(() => {
+        if (!alive) return;
+        setPhase("ready");
+        setProgress(100);
+        return datasetOverview();
+      })
+      .then((result) => {
+        if (alive && result) setOverview(result);
+      })
+      .catch((error: unknown) => {
+        if (!alive) return;
+        setPhase("error");
+        setBootError(error instanceof Error ? error.message : String(error));
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    chatEnd.current?.scrollIntoView({ block: "end", behavior: "smooth" });
+  }, [messages, busy]);
+
+  // Ao entrar um card novo, leva o topo dele para a área visível (o
+  // scroll-margin do card compensa o cabeçalho fixo da prancha).
+  useEffect(() => {
+    if (cards.length === 0) return;
+    const nodes = canvasScroll.current?.querySelectorAll<HTMLElement>(".viz-card");
+    const last = nodes?.[nodes.length - 1];
+    last?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [cards.length]);
+
+  // Cards do modo demo acompanham o idioma.
+  useEffect(() => {
+    setCards((prev) =>
+      prev.map((card) => {
+        const gold = findGold(card.question, lang);
+        return gold ? { ...card, plan: gold.plan[lang] } : card;
+      }),
+    );
+  }, [lang]);
+
+  const suggestions = useMemo(
+    () =>
+      GOLD.map((entry) => ({ id: entry.id, text: entry.question[lang] })).filter(
+        (entry) => !messages.some((message) => message.role === "user" && message.text === entry.text),
+      ),
+    [lang, messages],
+  );
+
+  const pushMessage = useCallback((role: ChatMessage["role"], text: string) => {
+    setMessages((prev) => [...prev, { id: crypto.randomUUID(), role, text }]);
+  }, []);
+
+  const execute = useCallback(
+    async (question: string, plan: AnalysisPlan, demo: boolean): Promise<AnalysisPlan | null> => {
+      const check = guardSql(plan.sql);
+      if (!check.ok || !check.executable) {
+        setCards((prev) => [
+          ...prev,
+          {
+            id: crypto.randomUUID(),
+            plan: { ...plan, demo },
+            question,
+            result: null,
+            error: t.errorGuard,
+            createdAt: Date.now(),
+          },
+        ]);
+        return null;
+      }
+
+      try {
+        const result = await runQuery(check.executable);
+        setCards((prev) => [
+          ...prev,
+          { id: crypto.randomUUID(), plan: { ...plan, demo }, question, result, error: null, createdAt: Date.now() },
+        ]);
+        return { ...plan, demo };
+      } catch (firstError) {
+        const message = firstError instanceof Error ? firstError.message : String(firstError);
+
+        // Um retry automático: o erro real do DuckDB volta para o modelo corrigir.
+        if (!demo) {
+          try {
+            const response = await fetch("/api/ask", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                question,
+                lang,
+                previousSql: plan.sql,
+                previousError: message,
+              }),
+            });
+            if (response.ok) {
+              const data = (await response.json()) as { plan: AnalysisPlan };
+              const retryCheck = guardSql(data.plan.sql);
+              if (retryCheck.ok && retryCheck.executable) {
+                const resolved: AnalysisPlan = { ...data.plan, demo: false };
+                const result = await runQuery(retryCheck.executable);
+                setCards((prev) => [
+                  ...prev,
+                  {
+                    id: crypto.randomUUID(),
+                    plan: resolved,
+                    question,
+                    result,
+                    error: null,
+                    createdAt: Date.now(),
+                  },
+                ]);
+                return resolved;
+              }
+            }
+          } catch {
+            /* mantém o erro original */
+          }
+        }
+
+        setCards((prev) => [
+          ...prev,
+          {
+            id: crypto.randomUUID(),
+            plan: { ...plan, demo },
+            question,
+            result: null,
+            error: message === "query_timeout" ? t.errorSql : `${t.errorSql} (${message})`,
+            createdAt: Date.now(),
+          },
+        ]);
+        return null;
+      }
+    },
+    [lang, t],
+  );
+
+  const ask = useCallback(
+    async (raw: string) => {
+      const question = raw.trim();
+      if (!question || busy) return;
+      if (phase !== "ready") {
+        setNotice(t.loadingEngine);
+        return;
+      }
+
+      setDraft("");
+      setNotice(null);
+      setBusy(true);
+      pushMessage("user", question);
+
+      try {
+        const gold = findGold(question, lang);
+        if (gold) {
+          const plan = gold.plan[lang];
+          const resolved = await execute(question, plan, true);
+          if (resolved) {
+            setMobileTab("charts");
+            pushMessage("agent", `${resolved.title}.`);
+          } else {
+            pushMessage("agent", t.errorSql);
+          }
+          return;
+        }
+
+        const response = await fetch("/api/ask", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ question, lang }),
+        });
+        const data = (await response.json()) as {
+          plan?: AnalysisPlan & { inScope?: boolean };
+          code?: string;
+          message?: string;
+        };
+
+        if (!response.ok) {
+          const message =
+            data.code === "no_key" ? t.noKey : data.code === "rate_limited" ? t.rateLimited : data.message || t.errorGeneric;
+          if (data.code !== "no_key") setNotice(message);
+          pushMessage("agent", message);
+          return;
+        }
+
+        if (data.plan && data.plan.inScope === false) {
+          pushMessage("agent", t.outOfScope);
+          return;
+        }
+
+        if (!data.plan?.sql) {
+          setNotice(t.errorGeneric);
+          pushMessage("agent", t.errorGeneric);
+          return;
+        }
+
+        const plan: AnalysisPlan = {
+          title: data.plan.title,
+          sql: data.plan.sql,
+          chartType: data.plan.chartType,
+          xKey: data.plan.xKey ?? null,
+          yKey: data.plan.yKey ?? null,
+          interpretation: data.plan.interpretation ?? null,
+          demo: false,
+        };
+
+        const resolved = await execute(question, plan, false);
+        if (resolved) {
+          setMobileTab("charts");
+          pushMessage("agent", `${resolved.title}.`);
+        } else {
+          pushMessage("agent", t.errorSql);
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : t.errorGeneric;
+        setNotice(message);
+        pushMessage("agent", message);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy, execute, lang, phase, pushMessage, t],
+  );
+
+  const reset = () => {
+    setCards([]);
+    setMessages([]);
+    setNotice(null);
+    setDraft("");
+    setMobileTab("chat");
+    inputRef.current?.focus();
+  };
+
+  const phaseText =
+    phase === "engine"
+      ? t.loadingEngine
+      : phase === "downloading"
+        ? `${t.loadingDownload} · ${progress}%`
+        : phase === "indexing"
+          ? t.loadingIndex
+          : phase === "ready"
+            ? t.datasetLoaded
+            : phase === "error"
+              ? bootError ?? t.errorGeneric
+              : t.loadingEngine;
+
+  return (
+    <div className="app-shell" data-mobile-tab={mobileTab}>
+      <header className="mobile-topbar">
+        <div className="mobile-top-row">
+          <Brand lang={lang} compact />
+          <div className="mobile-utilities">
+            <LangPills lang={lang} onChange={setLang} />
+            <ThemeToggle theme={theme} onToggle={() => setTheme(theme === "dark" ? "light" : "dark")} label={t.themeToggle} />
+          </div>
+        </div>
+        <div className="mobile-tabs" role="tablist" aria-label={t.boardTitle}>
+          <button
+            type="button"
+            className="mobile-tab"
+            role="tab"
+            aria-selected={mobileTab === "chat"}
+            onClick={() => setMobileTab("chat")}
+          >
+            {t.mobileChat}
+          </button>
+          <button
+            type="button"
+            className="mobile-tab"
+            role="tab"
+            aria-selected={mobileTab === "charts"}
+            onClick={() => setMobileTab("charts")}
+          >
+            {t.mobileCharts}
+            {cards.length > 0 ? ` (${cards.length})` : ""}
+          </button>
+        </div>
+      </header>
+
+      {/* ------------------------------- CHAT ------------------------------- */}
+      <aside className="pane chat-pane" aria-label={t.mobileChat}>
+        <header className="pane-header">
+          <Brand lang={lang} />
+          <button type="button" className="btn btn-tonal" onClick={reset}>
+            {t.newAnalysis}
+          </button>
+        </header>
+
+        <div className="chat-scroll">
+          {messages.length === 0 && (
+            <div>
+              <h1 className="chat-empty-title">{t.chatTitle}</h1>
+              <p className="chat-empty-desc">{t.chatDesc}</p>
+
+              <div className="notice" style={{ marginTop: 16 }}>
+                <InfoIcon />
+                <span>
+                  {phase === "ready"
+                    ? t.dataNote
+                    : phase === "error"
+                      ? `${t.errorGeneric} ${bootError ?? ""}`
+                      : phaseText}
+                  {phase !== "ready" && phase !== "error" && (
+                    <span className="loading-bar" style={{ marginTop: 8 }}>
+                      <span className="spinner" aria-hidden="true" />
+                    </span>
+                  )}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {messages.map((message) => (
+            <div key={message.id} className={`msg ${message.role === "user" ? "msg-user" : "msg-agent"}`}>
+              <div className="msg-bubble">{message.text}</div>
+              <span className="msg-meta">{message.role === "user" ? t.you : t.analyst}</span>
+            </div>
+          ))}
+
+          {busy && (
+            <div className="msg msg-agent">
+              <div className="msg-bubble">
+                <span className="typing" aria-label={t.loadingQuery}>
+                  <span />
+                  <span />
+                  <span />
+                </span>
+              </div>
+              <span className="msg-meta">{t.loadingPlan}</span>
+            </div>
+          )}
+
+          {notice && messages.length > 0 && (
+            <div className="notice notice-warn">
+              <InfoIcon />
+              <span>{notice}</span>
+            </div>
+          )}
+
+          {suggestions.length > 0 && (
+            <div style={{ marginTop: messages.length === 0 ? 4 : 6 }}>
+              <div className="suggestions-label">{t.suggestionsLabel}</div>
+              <div className="suggestions">
+                {suggestions.map((item, index) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="suggestion"
+                    onClick={() => ask(item.text)}
+                    disabled={busy || phase !== "ready"}
+                  >
+                    <span className="suggestion-num">{String(index + 1).padStart(2, "0")}</span>
+                    <span>{item.text}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div ref={chatEnd} />
+        </div>
+
+        <div className="composer">
+          <form
+            className="composer-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              ask(draft);
+            }}
+          >
+            <label htmlFor="question" className="sr-only">
+              {t.placeholder}
+            </label>
+            <input
+              id="question"
+              ref={inputRef}
+              className="composer-input"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder={phase === "ready" ? (narrow ? t.placeholderShort : t.placeholder) : phaseText}
+              disabled={phase !== "ready"}
+              autoComplete="off"
+            />
+            <button type="submit" className="composer-send" disabled={busy || !draft.trim() || phase !== "ready"} aria-label={t.send}>
+              <SendIcon />
+            </button>
+          </form>
+          <p className="composer-hint">
+            <span>{t.hint}</span>
+            <span className="mono">{phase === "ready" ? `DuckDB · ${progress}%` : `${progress}%`}</span>
+          </p>
+        </div>
+      </aside>
+
+      {/* ------------------------------ CANVAS ------------------------------ */}
+      <main className="pane canvas-pane" aria-label={t.boardTitle}>
+        <header className="canvas-header">
+          <div className="canvas-titles">
+            <h2 className="canvas-title">{t.boardTitle}</h2>
+            <span className="canvas-source">{t.source}</span>
+          </div>
+          <div className="canvas-actions">
+            <div className="desktop-only">
+              <LangPills lang={lang} onChange={setLang} />
+            </div>
+            <div className="desktop-only">
+              <ThemeToggle theme={theme} onToggle={() => setTheme(theme === "dark" ? "light" : "dark")} label={t.themeToggle} />
+            </div>
+          </div>
+        </header>
+
+        <div className="canvas-scroll" ref={canvasScroll}>
+          {/* Visão geral da base */}
+          <section className="viz-card" aria-labelledby="overview-title">
+            <div className="viz-head">
+              <div className="viz-title-wrap">
+                <h2 className="viz-title" id="overview-title">
+                  {t.overviewTitle}
+                </h2>
+                <p className="viz-subtitle">{t.overviewSub}</p>
+              </div>
+              <span className="chart-type-tag">
+                {overview ? `${number(overview.rows[0]?.deputados as number, lang)} ${t.lawmakerCount}` : "—"}
+              </span>
+            </div>
+
+            <div className="kpi-grid">
+              <div className="kpi">
+                <div className="kpi-label">{t.totalLabel}</div>
+                <div className="kpi-value">
+                  {overview ? currency(Number(overview.rows[0]?.total_liquido ?? 0), lang, true) : "—"}
+                </div>
+                <div className="kpi-sub">2025–2026</div>
+              </div>
+              <div className="kpi">
+                <div className="kpi-label">{t.rowCount}</div>
+                <div className="kpi-value">
+                  {overview ? number(Number(overview.rows[0]?.lancamentos ?? 0), lang) : "—"}
+                </div>
+                <div className="kpi-sub">{t.datasetLoaded}</div>
+              </div>
+              <div className="kpi">
+                <div className="kpi-label">{t.lawmakerCount}</div>
+                <div className="kpi-value">
+                  {overview ? number(Number(overview.rows[0]?.deputados ?? 0), lang) : "—"}
+                </div>
+                <div className="kpi-sub">{t.leadershipShort}</div>
+              </div>
+              <div className="kpi">
+                <div className="kpi-label">{t.yearsLabel}</div>
+                <div className="kpi-value">
+                  {overview ? `${overview.rows[0]?.ano_inicial}–${overview.rows[0]?.ano_final}` : "—"}
+                </div>
+                <div className="kpi-sub">CEAP 2025–2026</div>
+              </div>
+            </div>
+
+            <div className="notice notice-warn">
+              <InfoIcon />
+              <span>{t.provisional}</span>
+            </div>
+          </section>
+
+          {cards.length === 0 && (
+            <div className="loading-card">
+              <h3 style={{ margin: 0, fontFamily: "var(--font-heading)", fontSize: 16 }}>{t.emptyCanvasTitle}</h3>
+              <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+                {t.emptyCanvasDesc}
+              </p>
+              <div className="stack">
+                <div className="skeleton" style={{ width: "72%" }} />
+                <div className="skeleton" style={{ width: "54%" }} />
+                <div className="skeleton" style={{ width: "64%" }} />
+              </div>
+            </div>
+          )}
+
+          {cards.map((card, index) => (
+            <AnalysisCard key={card.id} analysis={card} index={index + 1} lang={lang} onRetry={() => ask(card.question)} />
+          ))}
+
+          {busy && (
+            <div className="loading-card">
+              <div className="loading-bar">
+                <span className="spinner" aria-hidden="true" />
+                {t.loadingQuery}
+              </div>
+              <div className="stack">
+                <div className="skeleton" style={{ width: "68%" }} />
+                <div className="skeleton" style={{ width: "48%" }} />
+              </div>
+            </div>
+          )}
+
+        </div>
+      </main>    </div>
+  );
+}
