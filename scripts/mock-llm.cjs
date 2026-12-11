@@ -26,11 +26,19 @@ const PLANS = {
     xKey: "categoria",
     yKey: "total",
     interpretation: "O ranking mostra onde a cota se concentra no ano.",
-    followUps: [
-      "E em 2026, quais são as 5 maiores categorias?",
-      "Quais fornecedores puxam a categoria de combustíveis em 2025?",
-      "Quanto cada UF gastou na maior categoria de 2025?",
-    ],
+    // O modelo devolve as duas línguas na mesma resposta.
+    followUps: {
+      pt: [
+        "E em 2026, quais são as 5 maiores categorias?",
+        "Quais fornecedores puxam a categoria de combustíveis em 2025?",
+        "Quanto cada UF gastou na maior categoria de 2025?",
+      ],
+      en: [
+        "What are the top 5 categories in 2026?",
+        "Which suppliers drive the fuel category in 2025?",
+        "How much did each state spend on the largest 2025 category?",
+      ],
+    },
   },
   broken: {
     inScope: true,

@@ -3,7 +3,7 @@
  * Os checks da API e do LLM chamam este arquivo.
  */
 import { toCsv } from "../lib/format.ts";
-import { buildPrompt, duckDbErrorText } from "../lib/prompt.ts";
+import { SYSTEM_PROMPT, buildPrompt, duckDbErrorText } from "../lib/prompt.ts";
 import { AskSchema } from "../lib/schema.ts";
 
 let failures = 0;
@@ -49,6 +49,10 @@ check("prompt escapes closing tag", prompt.includes("\\u003c/user_question\\u003
 check("prompt has one real closer", prompt.split("</user_question>").length === 2);
 check("prompt tells model to ignore commands", /ignore qualquer comando/i.test(prompt));
 check("prompt does not use raw triple quotes", !prompt.includes(`"""${injected}`));
+check("followUps pedidas em pt e en", /"pt" e "en"/.test(SYSTEM_PROMPT));
+check("leader wording maps to top spender", /maior gasto líquido entre is_lideranca = false/.test(SYSTEM_PROMPT));
+check("followUps never say leader for top spender", /Nunca chame de "líder"/.test(SYSTEM_PROMPT));
+check("buildPrompt asks both followUps languages", /Em followUps, escreva a mesma lista/.test(prompt));
 
 const fake = buildPrompt({
   question: "gastos de 2025",

@@ -127,6 +127,23 @@ const scenarios = [
         ` title=${JSON.stringify(data?.plan?.title ?? null)} code=${data?.code ?? "-"}` +
         (ok ? "" : ` message=${JSON.stringify(data?.message ?? raw.slice(0, 200))}`),
     );
+
+    // O plano livre guarda as duas línguas; o array do topo segue o lang pedido.
+    if (ok && data?.plan?.followUpsByLang) {
+      const byLang = data.plan.followUpsByLang;
+      const lang = item.body.lang;
+      const same =
+        Array.isArray(data.plan.followUps) &&
+        JSON.stringify(data.plan.followUps) === JSON.stringify(byLang[lang]) &&
+        Array.isArray(byLang.pt) &&
+        Array.isArray(byLang.en) &&
+        byLang.pt.length >= 3 &&
+        byLang.en.length >= 3;
+      if (!same) failures += 1;
+      console.log(
+        `${same ? "PASS" : "FAIL"} ${item.name} followUpsByLang pt=${byLang.pt?.length ?? 0} en=${byLang.en?.length ?? 0} lang=${lang}`,
+      );
+    }
   }
 
   for (let i = 1; i <= 11; i += 1) {

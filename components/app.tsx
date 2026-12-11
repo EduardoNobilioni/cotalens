@@ -156,15 +156,17 @@ export function App() {
     [messages],
   );
 
-  // FollowUps da análise mais recente. Ficam no plano do card, então o bloco
-  // acompanha a troca de idioma nos cards do modo demo.
+  // FollowUps da análise mais recente. Perguntas livres chegam com as duas
+  // línguas (followUpsByLang), então a troca PT/EN no botão só relê a lista.
+  // Cards do modo demo trocam de plano inteiro e caem no followUps do idioma.
   const latestFollowUps = useMemo(() => {
     for (let index = cards.length - 1; index >= 0; index -= 1) {
-      const list = cards[index].plan.followUps ?? [];
+      const plan = cards[index].plan;
+      const list = plan.followUpsByLang?.[lang] ?? plan.followUps ?? [];
       if (list.length) return list;
     }
     return [];
-  }, [cards]);
+  }, [cards, lang]);
 
   // Antes da 1ª pergunta: as 6 perguntas de ouro, como sempre.
   // Depois: 3 a 4 followUps contextuais, sem repetir o que já foi perguntado.
@@ -356,7 +358,8 @@ export function App() {
           xKey: data.plan.xKey ?? null,
           yKey: data.plan.yKey ?? null,
           interpretation: data.plan.interpretation ?? null,
-          followUps: data.plan.followUps,
+          followUps: data.plan.followUpsByLang?.[lang] ?? data.plan.followUps,
+          followUpsByLang: data.plan.followUpsByLang,
           demo: false,
         };
 
