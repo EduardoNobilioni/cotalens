@@ -16,6 +16,8 @@ export interface AnalysisPlan {
   yKey: string | null;
   /** Frase qualitativa opcional. Nunca contém números: os números vêm dos dados. */
   interpretation: string | null;
+  /** 3 a 4 perguntas de continuidade sugeridas para o mesmo recorte. */
+  followUps?: string[];
   /** true quando o plano veio do cache local (modo demo). */
   demo?: boolean;
 }
