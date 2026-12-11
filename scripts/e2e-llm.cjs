@@ -118,6 +118,28 @@ async function waitFor(url, tries = 80) {
     console.log(`${dynOk ? "PASS" : "FAIL"} followUps no bloco aberto open=${foldOpen} n=${dyn.length} ${JSON.stringify(dyn)}`);
     await page.screenshot({ path: `${OUT}/20-llm-primeiro-card.png` });
 
+    // 1b) pergunta livre: PT -> EN -> PT troca as linhas sem nova chamada.
+    const readSuggestions = () =>
+      page.$$eval(".suggestions-fold .suggestion", (nodes) =>
+        nodes.map((n) => (n.querySelector("span:last-child")?.textContent ?? "").replace(/\s+/g, " ").trim()),
+      );
+    const langPills = await page.$$(".canvas-header .pill-group .pill-btn");
+    await langPills[1].click();
+    await sleep(500);
+    const enDyn = await readSuggestions();
+    const enFoldOpen = await page.$eval(".suggestions-fold", (el) => el.open).catch(() => false);
+    const switched = enFoldOpen && enDyn.length >= 3 && enDyn.join("|") !== dyn.join("|");
+    if (!switched) failures += 1;
+    console.log(`${switched ? "PASS" : "FAIL"} followUps trocam para EN open=${enFoldOpen} ${JSON.stringify(enDyn)}`);
+
+    await langPills[0].click();
+    await sleep(500);
+    const backPt = await readSuggestions();
+    const restored = backPt.join("|") === dyn.join("|");
+    if (!restored) failures += 1;
+    console.log(`${restored ? "PASS" : "FAIL"} followUps voltam para PT ${JSON.stringify(backPt)}`);
+    await page.screenshot({ path: `${OUT}/20b-llm-followups-idioma.png` });
+
     // 2) primeira consulta quebra no DuckDB -> retry automático com o erro
     const retried = await ask("MOCK_BROKEN categorias por ano", 3, 9000);
     if (!retried || retried.rows === 0) failures += 1;

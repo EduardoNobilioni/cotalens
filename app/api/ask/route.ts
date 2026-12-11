@@ -106,9 +106,9 @@ async function askModel(model: LanguageModel, prompt: string, timeoutMs: number)
   const { text } = await generateText({
     model,
     system: `${SYSTEM_PROMPT}\n\nResponda SOMENTE com um objeto JSON válido, sem markdown, sem comentários.`,
-    prompt: `${prompt}\n\nFormato exato: {"inScope":boolean,"sql":string|null,"title":string,"chartType":"kpi"|"line"|"area"|"bar"|"table","xKey":string|null,"yKey":string|null,"interpretation":string|null,"followUps":string[]}`,
+    prompt: `${prompt}\n\nFormato exato: {"inScope":boolean,"sql":string|null,"title":string,"chartType":"kpi"|"line"|"area"|"bar"|"table","xKey":string|null,"yKey":string|null,"interpretation":string|null,"followUps":{"pt":string[],"en":string[]}}`,
     temperature: 0,
-    maxOutputTokens: 900,
+    maxOutputTokens: 1200,
     maxRetries: 0,
     abortSignal: AbortSignal.timeout(timeoutMs),
   });
@@ -204,8 +204,15 @@ export async function POST(request: Request) {
         );
       }
 
+      // followUps vem nos dois idiomas; o cliente troca PT/EN sem nova chamada.
+      const { followUps, ...rest } = plan;
       return NextResponse.json({
-        plan: { ...plan, sql: check.sql },
+        plan: {
+          ...rest,
+          sql: check.sql,
+          followUps: followUps?.[parsed.data.lang] ?? null,
+          followUpsByLang: followUps ?? null,
+        },
         model: modelId,
       });
     } catch (error) {
