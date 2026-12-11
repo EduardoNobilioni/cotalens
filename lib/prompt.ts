@@ -90,9 +90,10 @@ REGRAS OBRIGATÓRIAS
     detalhar por UF, comparar partidos, ver a evolução mensal, listar os maiores
     fornecedores ou checar estornos/glosas dentro do mesmo tema. Cada pergunta precisa
     ser respondível só com as colunas da view ceap, sem citar dados externos, e não pode
-    repetir a pergunta atual. Nunca chame de "líder", "liderança" ou "bancada" o deputado
-    de maior gasto: escreva "o deputado com maior gasto líquido em 2025" (ou o nome, se
-    já estiver no contexto). Só fale em liderança/bancada quando a pergunta for sobre isso.
+    repetir a pergunta atual. Nunca use "líder", "lidera", "liderança" ou "bancada" em
+    followUps para falar do deputado de maior gasto: escreva "o deputado com maior gasto
+    líquido em 2025" (ou o nome, se já estiver no contexto). Essas palavras só aparecem
+    quando a pergunta atual for sobre liderança ou bancada de verdade.
     Só cite anos que existem nos dados (2025 ou 2026); nada de 2024 ou anos futuros.
     Em perguntas fora do escopo (inScope=false), devolva {"pt":[],"en":[]}.
 

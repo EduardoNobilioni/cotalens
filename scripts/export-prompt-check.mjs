@@ -51,7 +51,7 @@ check("prompt tells model to ignore commands", /ignore qualquer comando/i.test(p
 check("prompt does not use raw triple quotes", !prompt.includes(`"""${injected}`));
 check("followUps pedidas em pt e en", /"pt" e "en"/.test(SYSTEM_PROMPT));
 check("leader wording maps to top spender", /maior gasto líquido entre is_lideranca = false/.test(SYSTEM_PROMPT));
-check("followUps never say leader for top spender", /Nunca chame de "líder"/.test(SYSTEM_PROMPT));
+check("followUps never say leader for top spender", /Nunca use "líder", "lidera"/.test(SYSTEM_PROMPT));
 check("buildPrompt asks both followUps languages", /Em followUps, escreva a mesma lista/.test(prompt));
 
 const fake = buildPrompt({
