@@ -45,21 +45,20 @@ async function lastCard(page) {
   const overview = await kpiValues(page);
   console.log("OVERVIEW", JSON.stringify(overview));
 
+  // As 6 perguntas de ouro ficam na tela só antes da primeira resposta.
+  // Guarda o texto delas agora: depois da resposta a lista vira followUps
+  // contextuais e o campo de pergunta passa a ser a entrada determinística.
+  const goldQuestions = await page.$$eval(".suggestion", (nodes) =>
+    nodes.map((n) => (n.querySelector("span:last-child")?.textContent ?? "").replace(/\s+/g, " ").trim()),
+  );
+  console.log("GOLD_QUESTIONS", JSON.stringify(goldQuestions));
+  if (goldQuestions.length !== 6) console.log("GOLD_COUNT_UNEXPECTED", goldQuestions.length);
+
   const results = [];
-  for (let i = 0; i < 6; i++) {
-    const summary = await page.$(".suggestions-more");
-    if (summary) {
-      const open = await summary.evaluate((el) => Boolean(el.parentElement && el.parentElement.open));
-      if (!open) await summary.click();
-      await settle(page, 200);
-    }
-    const buttons = await page.$$(".suggestion");
-    if (!buttons.length) {
-      console.log("NO_SUGGESTIONS_LEFT", i);
-      break;
-    }
-    const question = (await buttons[0].innerText()).replace(/\s+/g, " ").trim();
-    await buttons[0].click();
+  for (let i = 0; i < goldQuestions.length; i++) {
+    const question = goldQuestions[i];
+    await page.fill("#question", question);
+    await page.click(".composer-send");
     await page.waitForFunction((count) => document.querySelectorAll(".viz-card").length >= count, i + 2, {
       timeout: 30000,
     });
@@ -67,6 +66,14 @@ async function lastCard(page) {
     const card = await lastCard(page);
     results.push({ i, question, ...card });
     console.log("CARD", i + 1, JSON.stringify({ title: card.title, kpis: card.kpis, rows: card.tableRows }));
+    if (i === 0) {
+      const fold = await page.$(".suggestions-fold");
+      const open = fold ? await fold.evaluate((el) => el.open) : false;
+      const dynamic = await page.$$eval(".suggestions-fold .suggestion", (nodes) =>
+        nodes.map((n) => (n.querySelector("span:last-child")?.textContent ?? "").replace(/\s+/g, " ").trim()),
+      );
+      console.log("FOLD_OPEN", open, "DYNAMIC_SUGGESTIONS", JSON.stringify(dynamic));
+    }
   }
 
   await page.screenshot({ path: `${OUT}/02-desktop-1440-resultados.png` });

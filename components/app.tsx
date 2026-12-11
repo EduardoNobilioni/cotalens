@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Analysis, AnalysisPlan, ChatMessage, Lang, QueryResult } from "@/lib/types";
 import { dict, fill } from "@/lib/i18n";
-import { GOLD, findGold } from "@/lib/gold";
+import { GOLD, findGold, normalizeQuestion } from "@/lib/gold";
 import { guardSql } from "@/lib/sql-guard";
 import { datasetOverview, getConnection, runQuery } from "@/lib/duckdb";
 import { currency, number } from "@/lib/format";
@@ -59,6 +59,7 @@ export function App() {
   const chatEnd = useRef<HTMLDivElement | null>(null);
   const canvasScroll = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const foldRef = useRef<HTMLDetailsElement | null>(null);
 
   const t = dict[lang];
 
@@ -134,12 +135,70 @@ export function App() {
     );
   }, [lang]);
 
-  const suggestions = useMemo(
-    () => GOLD.filter((entry) => !usedGold.includes(entry.id)).map((entry) => ({ id: entry.id, text: entry.question[lang] })),
+  const goldSuggestions = useMemo(
+    () =>
+      GOLD.filter((entry) => !usedGold.includes(entry.id)).map((entry) => ({
+        id: entry.id,
+        text: entry.question[lang],
+      })),
     [lang, usedGold],
   );
 
   const asked = messages.some((message) => message.role === "user");
+
+  const askedQuestions = useMemo(
+    () =>
+      new Set(
+        messages
+          .filter((message) => message.role === "user")
+          .map((message) => normalizeQuestion(message.text)),
+      ),
+    [messages],
+  );
+
+  // FollowUps da análise mais recente. Ficam no plano do card, então o bloco
+  // acompanha a troca de idioma nos cards do modo demo.
+  const latestFollowUps = useMemo(() => {
+    for (let index = cards.length - 1; index >= 0; index -= 1) {
+      const list = cards[index].plan.followUps ?? [];
+      if (list.length) return list;
+    }
+    return [];
+  }, [cards]);
+
+  // Antes da 1ª pergunta: as 6 perguntas de ouro, como sempre.
+  // Depois: 3 a 4 followUps contextuais, sem repetir o que já foi perguntado.
+  // Se vierem de menos (ou nada), completa com perguntas de ouro ainda não usadas.
+  const suggestions = useMemo(() => {
+    if (!asked) return goldSuggestions;
+    const seen = new Set(askedQuestions);
+    const picked: { id: string; text: string }[] = [];
+    for (const text of latestFollowUps) {
+      const key = normalizeQuestion(text);
+      if (!key || seen.has(key) || picked.some((item) => normalizeQuestion(item.text) === key)) continue;
+      picked.push({ id: `follow-${picked.length}`, text });
+      seen.add(key);
+      if (picked.length === 4) return picked;
+    }
+    if (picked.length >= 3) return picked;
+    for (const item of goldSuggestions) {
+      if (picked.length === 4) break;
+      if (seen.has(normalizeQuestion(item.text))) continue;
+      picked.push(item);
+      seen.add(normalizeQuestion(item.text));
+    }
+    // Último recurso: repete o último bloco em vez de deixar a área vazia.
+    if (picked.length === 0) {
+      return latestFollowUps.slice(0, 4).map((text, index) => ({ id: `follow-${index}`, text }));
+    }
+    return picked;
+  }, [asked, askedQuestions, goldSuggestions, latestFollowUps]);
+
+  // Depois de cada resposta, "Outras perguntas" abre com as sugestões novas.
+  // A pessoa pode fechar até a próxima pergunta ou troca de idioma.
+  useEffect(() => {
+    if (asked && foldRef.current) foldRef.current.open = true;
+  }, [asked, cards.length, lang]);
 
   const pushMessage = useCallback((role: ChatMessage["role"], text: string, cardId?: string) => {
     setMessages((prev) => [...prev, { id: crypto.randomUUID(), role, text, cardId }]);
@@ -297,6 +356,7 @@ export function App() {
           xKey: data.plan.xKey ?? null,
           yKey: data.plan.yKey ?? null,
           interpretation: data.plan.interpretation ?? null,
+          followUps: data.plan.followUps,
           demo: false,
         };
 
@@ -455,7 +515,7 @@ export function App() {
 
           {suggestions.length > 0 &&
             (asked ? (
-              <details className="suggestions-fold">
+              <details className="suggestions-fold" ref={foldRef}>
                 <summary className="suggestions-more">
                   {t.moreSuggestions} ({suggestions.length})
                 </summary>

@@ -33,6 +33,13 @@ export const PlanSchema = z.object({
     .max(400)
     .nullable()
     .describe("Uma frase qualitativa, sem números, sem juízo político."),
+  followUps: z
+    .array(z.string().min(6).max(160))
+    .max(4)
+    .optional()
+    .describe(
+      "3 a 4 perguntas curtas de continuidade baseadas na pergunta atual, respondíveis na view ceap, no idioma pedido.",
+    ),
 });
 
 export type PlanPayload = z.infer<typeof PlanSchema>;

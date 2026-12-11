@@ -109,6 +109,13 @@ async function waitFor(url, tries = 80) {
     // 1) pergunta livre respondida pelo "modelo" estruturado
     const ok = await ask("MOCK_OK quais as 5 maiores categorias de 2025?", 2, 5000);
     if (!ok || ok.rows !== 5 || ok.chart !== 1) failures += 1;
+    const dyn = await page.$$eval(".suggestions-fold .suggestion", (nodes) =>
+      nodes.map((n) => (n.querySelector("span:last-child")?.textContent ?? "").replace(/\s+/g, " ").trim()),
+    );
+    const foldOpen = await page.$eval(".suggestions-fold", (el) => el.open).catch(() => false);
+    const dynOk = foldOpen && dyn.length >= 3 && dyn.length <= 4;
+    if (!dynOk) failures += 1;
+    console.log(`${dynOk ? "PASS" : "FAIL"} followUps no bloco aberto open=${foldOpen} n=${dyn.length} ${JSON.stringify(dyn)}`);
     await page.screenshot({ path: `${OUT}/20-llm-primeiro-card.png` });
 
     // 2) primeira consulta quebra no DuckDB -> retry automático com o erro

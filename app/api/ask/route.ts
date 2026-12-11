@@ -106,7 +106,7 @@ async function askModel(model: LanguageModel, prompt: string, timeoutMs: number)
   const { text } = await generateText({
     model,
     system: `${SYSTEM_PROMPT}\n\nResponda SOMENTE com um objeto JSON válido, sem markdown, sem comentários.`,
-    prompt: `${prompt}\n\nFormato exato: {"inScope":boolean,"sql":string|null,"title":string,"chartType":"kpi"|"line"|"area"|"bar"|"table","xKey":string|null,"yKey":string|null,"interpretation":string|null}`,
+    prompt: `${prompt}\n\nFormato exato: {"inScope":boolean,"sql":string|null,"title":string,"chartType":"kpi"|"line"|"area"|"bar"|"table","xKey":string|null,"yKey":string|null,"interpretation":string|null,"followUps":string[]}`,
     temperature: 0,
     maxOutputTokens: 900,
     maxRetries: 0,
