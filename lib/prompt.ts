@@ -93,6 +93,7 @@ REGRAS OBRIGATÓRIAS
     repetir a pergunta atual. Nunca chame de "líder", "liderança" ou "bancada" o deputado
     de maior gasto: escreva "o deputado com maior gasto líquido em 2025" (ou o nome, se
     já estiver no contexto). Só fale em liderança/bancada quando a pergunta for sobre isso.
+    Só cite anos que existem nos dados (2025 ou 2026); nada de 2024 ou anos futuros.
     Em perguntas fora do escopo (inScope=false), devolva {"pt":[],"en":[]}.
 
 EXEMPLOS
